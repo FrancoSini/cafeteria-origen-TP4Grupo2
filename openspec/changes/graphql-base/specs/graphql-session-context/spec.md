@@ -1,0 +1,164 @@
+
+# Spec Delta
+
+## Purpose
+
+Permitir que las operaciones GraphQL utilicen la identidad del usuario autenticado mediante las sesiones existentes de Cafetería Origen, conservando la seguridad y el comportamiento del TP4.
+
+## ADDED Requirements
+
+### Requirement: CA-6 - Reconocimiento de sesión autenticada
+
+El sistema SHALL reconocer las sesiones vigentes del TP4 al procesar solicitudes GraphQL, sin requerir un mecanismo adicional de autenticación.
+
+#### Scenario: CA-6.1 - Usuario con sesión activa
+- **GIVEN** que un usuario inició sesión correctamente
+- **WHEN** realiza una solicitud GraphQL con su cookie de sesión
+- **THEN** el sistema reconoce su identidad
+- **AND** dispone de su rol para evaluar los permisos correspondientes
+
+#### Scenario: CA-6.2 - Solicitud sin sesión
+- **GIVEN** que un cliente no posee una sesión autenticada
+- **WHEN** realiza una operación GraphQL pública
+- **THEN** el sistema permite ejecutar la operación si no requiere autenticación
+- **AND** no asigna una identidad autenticada al cliente
+
+### Requirement: CA-7 - Identidad del usuario actual
+
+El sistema SHALL ofrecer la operación yo para consultar la identidad asociada a una sesión válida.
+
+#### Scenario: CA-7.1 - Consulta con sesión válida
+- **GIVEN** que el usuario tiene una sesión activa
+- **WHEN** ejecuta la consulta yo
+- **THEN** recibe la información pública de su usuario autenticado
+
+#### Scenario: CA-7.2 - Consulta sin autenticación
+- **GIVEN** que el cliente no tiene una sesión válida
+- **WHEN** ejecuta la consulta yo
+- **THEN** recibe null
+- **AND** no obtiene información privada de otros usuarios
+
+#### SDL de referencia
+
+```graphql
+type Query {
+  yo: Usuario
+}
+```
+
+### Requirement: CA-8 - Rechazo de sesiones inválidas
+
+El sistema MUST impedir que las sesiones inexistentes, vencidas o revocadas sean utilizadas como prueba de autenticación.
+
+#### Scenario: CA-8.1 - Sesión inexistente
+- **GIVEN** que el cliente presenta un identificador de sesión desconocido
+- **WHEN** ejecuta una operación GraphQL protegida
+- **THEN** la operación es rechazada con UNAUTHENTICATED
+- **AND** no se ejecuta ninguna modificación protegida
+
+#### Scenario: CA-8.2 - Sesión cerrada
+- **GIVEN** que el usuario cerró su sesión previamente
+- **WHEN** intenta ejecutar una operación GraphQL protegida con la cookie anterior
+- **THEN** la operación es rechazada con UNAUTHENTICATED
+
+### Requirement: CA-9 - Autorización según rol
+
+El sistema MUST aplicar las restricciones de permisos a las operaciones GraphQL protegidas, independientemente de los argumentos o campos solicitados.
+
+#### Scenario: CA-9.1 - Usuario autorizado
+- **GIVEN** que existe una sesión con el rol requerido
+- **WHEN** el usuario ejecuta una operación protegida permitida
+- **THEN** el sistema permite su ejecución
+
+#### Scenario: CA-9.2 - Usuario sin permisos
+- **GIVEN** que existe una sesión autenticada sin el rol requerido
+- **WHEN** el usuario intenta ejecutar una operación protegida
+- **THEN** el sistema responde con FORBIDDEN
+- **AND** no realiza la acción solicitada
+
+### Requirement: CA-10 - Protección de solicitudes autenticadas
+
+El sistema MUST conservar las protecciones de sesión y CSRF del TP4 al procesar operaciones GraphQL autenticadas.
+
+#### Scenario: CA-10.1 - Solicitud con protección válida
+- **GIVEN** que un usuario autenticado posee un token CSRF válido
+- **WHEN** envía una operación GraphQL protegida con las credenciales y el token requeridos
+- **THEN** el sistema permite continuar con la validación y autorización de la operación
+
+#### Scenario: CA-10.2 - Solicitud sin protección CSRF
+- **GIVEN** que un usuario posee una sesión autenticada
+- **WHEN** envía una operación GraphQL protegida sin cumplir la protección CSRF requerida
+- **THEN** el sistema rechaza la solicitud
+- **AND** no ejecuta la operación de negocio
+
+### Requirement: CA-11 - Aislamiento de identidad entre solicitudes
+
+El sistema MUST evaluar la identidad del usuario para cada solicitud y evitar que los datos de una sesión se compartan con otra.
+
+#### Scenario: CA-11.1 - Solicitudes de usuarios distintos
+- **GIVEN** que dos usuarios poseen sesiones diferentes
+- **WHEN** ambos realizan consultas GraphQL
+- **THEN** cada solicitud utiliza exclusivamente la identidad de su propia sesión
+- **AND** ningún usuario recibe información de autenticación del otro
+
+### Requirement: CA-16 - Inicio de sesión GraphQL
+
+El sistema SHALL permitir iniciar sesión mediante la mutación login, reutilizando la autenticación y las cookies de sesión existentes en el TP4.
+
+#### Scenario: CA-16.1 - Credenciales correctas
+- **GIVEN** que existe un usuario habilitado con credenciales válidas
+- **WHEN** ejecuta login con su usuario y contraseña correctos
+- **THEN** el sistema autentica al usuario
+- **AND** establece una sesión utilizando las cookies del TP4
+
+#### Scenario: CA-16.2 - Credenciales incorrectas
+- **GIVEN** que un cliente proporciona credenciales incorrectas
+- **WHEN** ejecuta login
+- **THEN** el sistema rechaza la autenticación
+- **AND** no establece una sesión autenticada
+
+#### Scenario: CA-16.3 - Límite de intentos
+- **GIVEN** que un cliente alcanza el límite de intentos de autenticación
+- **WHEN** realiza otro intento de login dentro del período restringido
+- **THEN** el sistema rechaza el intento con TOO_MANY_REQUESTS
+- **AND** no permite eludir el límite mediante múltiples llamadas GraphQL
+
+### Requirement: CA-17 - Cierre de sesión GraphQL
+
+El sistema SHALL permitir cerrar la sesión mediante la mutación logout, invalidando la sesión existente y las cookies de autenticación correspondientes.
+
+#### Scenario: CA-17.1 - Cierre exitoso
+- **GIVEN** que el usuario posee una sesión válida
+- **WHEN** ejecuta logout
+- **THEN** el sistema invalida esa sesión
+- **AND** elimina las cookies de sesión y protección CSRF correspondientes
+
+#### Scenario: CA-17.2 - Sesión anterior invalidada
+- **GIVEN** que un usuario ejecutó logout exitosamente
+- **WHEN** intenta acceder a una operación protegida con la sesión anterior
+- **THEN** el sistema rechaza el acceso con UNAUTHENTICATED
+
+### Requirement: CA-18 - Contrato de autenticación
+
+El sistema SHALL exponer las operaciones login, logout y yo con los nombres y tipos aprobados en el contrato GraphQL compartido.
+
+#### Scenario: CA-18.1 - Operaciones declaradas
+- **GIVEN** que el esquema GraphQL se construye correctamente
+- **WHEN** se comprueba el contrato de autenticación
+- **THEN** están declaradas las operaciones login, logout y yo
+- **AND** sus argumentos y resultados corresponden al SDL aprobado
+
+#### SDL de referencia
+
+```graphql
+type Query {
+  yo: Usuario
+}
+
+type Mutation {
+  login(usuario: String!, contrasena: String!): Usuario!
+  logout: Boolean!
+}
+```
+
+La firma de login es una propuesta inicial y deberá contrastarse con el contrato definitivo de la consigna antes de implementar.
