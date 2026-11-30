@@ -25,7 +25,7 @@ export const middlewareGraphql: RequestHandler = (req, res, next) => {
     .start()
     .then(() =>
       expressMiddleware(apollo, {
-        context: async ({ req }) => crearContexto(req),
+        context: async ({ req, res }) => crearContexto(req, res),
       })
     );
 

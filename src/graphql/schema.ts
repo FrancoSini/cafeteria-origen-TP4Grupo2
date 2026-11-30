@@ -16,4 +16,8 @@ export const typeDefs = `#graphql
   type Query {
     yo: Usuario
   }
+
+  type Mutation {
+    login(usuario: String!, contrasena: String!): Usuario!
+  }
 `;
