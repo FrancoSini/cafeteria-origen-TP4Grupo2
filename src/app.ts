@@ -10,6 +10,7 @@ import reportesRoutes from './routes/reportes.routes';
 import comentariosRoutes from './routes/comentarios.routes';
 import adminRoutes from './routes/admin.routes';
 import debugRoutes from './routes/debug.routes';
+import { middlewareGraphql } from './graphql/middleware';
 import helmet from 'helmet';
 
 import { verificarCsrf } from './middleware/sesion';
@@ -44,6 +45,8 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use(verificarCsrf);
+// GraphQL: reutiliza las protecciones globales de Express.
+app.use('/graphql', middlewareGraphql);
 
 // Archivos subidos por el panel de administración.
 app.use('/uploads', express.static(config.uploadsDir));
