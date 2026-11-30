@@ -1,5 +1,6 @@
 
 import type { ContextoGraphql } from './contexto';
+import { convertirUsuarioGraphql } from './adaptadores';
 
 export const resolvers = {
   Query: {
@@ -8,17 +9,11 @@ export const resolvers = {
       _args: Record<string, never>,
       contexto: ContextoGraphql
     ) => {
-      const usuario = contexto.usuario;
-
-      if (!usuario) {
+      if (!contexto.usuario) {
         return null;
       }
 
-      return {
-        id: String(usuario.id),
-        usuario: usuario.username,
-        rol: usuario.rol.toUpperCase(),
-};
+      return convertirUsuarioGraphql(contexto.usuario);
     },
   },
 };
