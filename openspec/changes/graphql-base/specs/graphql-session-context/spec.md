@@ -1,4 +1,3 @@
-
 # Spec Delta
 
 ## Purpose
@@ -76,6 +75,18 @@ El sistema MUST aplicar las restricciones de permisos a las operaciones GraphQL 
 - **THEN** el sistema responde con FORBIDDEN
 - **AND** no realiza la acción solicitada
 
+#### Scenario: CA-9.3 - Denegación antes del servicio
+- **GIVEN** que existe una operación GraphQL protegida
+- **WHEN** el usuario no está autenticado o no cumple el rol aprobado para esa operación
+- **THEN** el sistema rechaza la operación antes de invocar el servicio de negocio
+- **AND** no ejecuta una modificación ni devuelve datos privados
+
+#### Scenario: CA-9.4 - Permisos definidos por contrato aprobado
+- **GIVEN** que el grupo aprueba los permisos por rol para una operación determinada
+- **WHEN** se implementa la operación GraphQL
+- **THEN** el permiso aprobado es obligatorio para ejecutar el resolver
+- **AND** las firmas de operación y la matriz de roles quedan documentadas antes de implementar los casos por dominio
+
 ### Requirement: CA-10 - Protección de solicitudes autenticadas
 
 El sistema MUST conservar las protecciones de sesión y CSRF del TP4 al procesar operaciones GraphQL autenticadas.
@@ -90,6 +101,18 @@ El sistema MUST conservar las protecciones de sesión y CSRF del TP4 al procesar
 - **WHEN** envía una operación GraphQL protegida sin cumplir la protección CSRF requerida
 - **THEN** el sistema rechaza la solicitud
 - **AND** no ejecuta la operación de negocio
+
+#### Scenario: CA-10.3 - Protección aplicada antes de los resolvers
+- **GIVEN** que una petición GraphQL contiene una mutación que requiere autenticación
+- **WHEN** la sesión existe pero el middleware CSRF rechaza el token
+- **THEN** el sistema rechaza la petición antes de ejecutar el resolver protegido
+- **AND** no modifica datos ni reemplaza el CSRF del TP4
+
+#### Scenario: CA-10.4 - Mutación pública sin sesión
+- **GIVEN** que una mutación pública no requiere una sesión previa
+- **WHEN** el cliente la ejecuta sin cookie de sesión
+- **THEN** el middleware no considera que exista una identidad autenticada
+- **AND** la mutación puede seguir su validación de credenciales o entradas
 
 ### Requirement: CA-11 - Aislamiento de identidad entre solicitudes
 
@@ -123,6 +146,18 @@ El sistema SHALL permitir iniciar sesión mediante la mutación login, reutiliza
 - **THEN** el sistema rechaza el intento con TOO_MANY_REQUESTS
 - **AND** no permite eludir el límite mediante múltiples llamadas GraphQL
 
+#### Scenario: CA-16.4 - Limitador compartido con REST
+- **GIVEN** que el cliente intenta autenticarse desde REST o desde GraphQL
+- **WHEN** alcanza el límite de intentos definido por la protección del TP4
+- **THEN** cada intento posterior GraphQL recibe TOO_MANY_REQUESTS
+- **AND** GraphQL no usa una segunda ventana de intentos independiente
+
+#### Scenario: CA-16.5 - Contexto aislado por login
+- **GIVEN** que dos solicitudes GraphQL representan usuarios diferentes
+- **WHEN** una solicitud inicia una sesión válida
+- **THEN** el contexto y la identidad creados pertenecen solamente a esa solicitud
+- **AND** otra solicitud no recibe el usuario recién autenticado
+
 ### Requirement: CA-17 - Cierre de sesión GraphQL
 
 El sistema SHALL permitir cerrar la sesión mediante la mutación logout, invalidando la sesión existente y las cookies de autenticación correspondientes.
@@ -137,6 +172,18 @@ El sistema SHALL permitir cerrar la sesión mediante la mutación logout, invali
 - **GIVEN** que un usuario ejecutó logout exitosamente
 - **WHEN** intenta acceder a una operación protegida con la sesión anterior
 - **THEN** el sistema rechaza el acceso con UNAUTHENTICATED
+
+#### Scenario: CA-17.3 - Logout protegido por CSRF
+- **GIVEN** que el usuario posee una sesión válida
+- **WHEN** ejecuta logout sin el token CSRF vigente
+- **THEN** el sistema rechaza la operación antes de destruir la sesión
+- **AND** conserva el contrato de seguridad del TP4
+
+#### Scenario: CA-17.4 - Logout elimina ambos cookies
+- **GIVEN** que el usuario ejecuta logout con una sesión y CSRF válidos
+- **WHEN** la operación finaliza correctamente
+- **THEN** el sistema elimina las cookies `sid` y `csrf`
+- **AND** elimina la entrada de sesión del almacenamiento existente
 
 ### Requirement: CA-18 - Contrato de autenticación
 

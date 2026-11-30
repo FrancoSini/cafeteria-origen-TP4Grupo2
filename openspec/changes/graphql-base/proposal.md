@@ -11,7 +11,11 @@ Se necesita establecer una API GraphQL con un esquema tipado que permita solicit
 - Incorporar Apollo Server 4 y GraphQL 16 sobre la aplicación Express existente.
 - Habilitar `POST /graphql` como punto de entrada para las operaciones GraphQL.
 - Definir el contrato inicial en `src/graphql/schema.graphql`, utilizando los tipos, consultas y mutaciones establecidos en la consigna.
-- Preparar un contexto GraphQL por petición que reutilice las sesiones del TP4.
+- Preparar un contexto GraphQL por petición que reutilice las sesiones del TP4 y cree los DataLoader dentro de ese contexto.
+- Deshabilitar inicialmente el batching HTTP de GraphQL; el endpoint aceptará una sola operación por solicitud mientras el comportamiento no tenga una especificación aprobada.
+- Reutilizar el limitador de intentos de login del TP4 para que una mutation GraphQL no permita eludir el límite de autenticación.
+- Diferenciar los rechazos de transporte HTTP de los errores de ejecución GraphQL.
+- Usar Vitest para las pruebas nuevas, manteniendo los tests existentes y su infraestructura actual.
 - Configurar GraphQL Code Generator para generar tipos TypeScript a partir del SDL.
 - Incorporar la infraestructura compartida de DataLoader para resolver relaciones de forma eficiente y prevenir consultas N+1.
 - Mantener los servicios y las reglas de negocio existentes, sin trasladarlos a los resolvers.
@@ -25,6 +29,9 @@ Se necesita establecer una API GraphQL con un esquema tipado que permita solicit
 - Migrar las pantallas del frontend.
 - Implementar las vulnerabilidades nuevas 25 a 32, que tendrán sus propias especificaciones y pruebas.
 - Eliminar las rutas REST antes de disponer de sus equivalentes GraphQL.
+- Habilitar batching HTTP de GraphQL antes de disponer de una especificación verificable y aprobada.
+- Modificar el almacenamiento o las cookies de sesión existentes del TP4.
+- Definir permisos definitivos por rol antes de la revisión grupal del contrato y los casos de uso.
 
 ## Capabilities
 
@@ -60,6 +67,8 @@ Ninguna. El proyecto todavía no cuenta con especificaciones OpenSpec existentes
 - GraphQL Code Generator.
 - DataLoader.
 - TypeScript en modo estricto.
+- Vitest para las pruebas nuevas.
+- Supertest para las pruebas HTTP de integración, cuando sea necesario.
 
 ### Dependencias con el equipo
 

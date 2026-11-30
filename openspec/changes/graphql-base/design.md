@@ -50,13 +50,17 @@ Restricciones técnicas:
 
 El servidor Apollo se inicializará antes de aceptar solicitudes GraphQL. La aplicación Express conservará sus middlewares generales, rutas REST y manejo de archivos.
 
-**Motivo:** aprovechar la infraestructura existente y permitir la migración gradual.
+El orden funcional previsto será: seguridad de cabeceras con Helmet, parseo JSON con el límite existente, parseo URL-encoded, validación CSRF global sobre solicitudes del TP4 y, a continuación, el montaje de `/graphql` y las rutas REST. La integración deberá registrar el middleware GraphQL después de haber realizado `await apollo.start()`.
+
+La aplicación se podrá construir sin abrir un puerto y el inicio HTTP se realizará solamente después de completar la inicialización. Los tests deberán poder cerrar explícitamente Apollo y el servidor HTTP.
+
+**Motivo:** aprovechar la infraestructura existente y permitir la migración gradual sin montar un servidor HTTP independiente.
 
 **Alternativa descartada:** crear un servidor HTTP independiente para GraphQL.
 
 Se descarta porque duplicaría la configuración, la gestión de sesiones y parte de los controles de seguridad.
 
-**Consideración de pruebas:** se conservará la posibilidad de importar la aplicación Express sin abrir un puerto. La inicialización de Apollo deberá poder ejecutarse y cerrarse explícitamente durante los tests.
+**Consideración de pruebas:** se conservará la posibilidad de importar la aplicación Express sin abrir un puerto. La inicialización de Apollo deberá poder ejecutarse y cerrarse explícitamente durante los tests con Vitest y Supertest.
 
 **Criterios relacionados:** CA-1, CA-4 y CA-5.
 
@@ -141,13 +145,14 @@ Se descarta porque dificulta el testing y debilita la separación de responsabil
 El contexto incluirá, como mínimo:
 
 - Identidad autenticada o ausencia de sesión.
-- Rol del usuario.
+- Sesión vigente o ausencia de sesión válida.
+- Rol del usuario, sin mantenerlo en una caché compartida.
 - Acceso a los servicios necesarios.
 - Instancias de carga de datos específicas de la solicitud.
 
-No se creará un segundo sistema de autenticación ni se reemplazarán las cookies por JWT.
+No se creará un segundo sistema de autenticación ni se reemplazarán las cookies por JWT. El contexto deberá usar `obtenerSesion(req)` y deberá evaluar nuevamente el `sid` de cada petición. Las sesiones vencidas o revocadas no podrán actuar como identidad autenticada.
 
-Los resolvers protegidos verificarán la autenticación y los permisos correspondientes. La ausencia de sesión producirá `UNAUTHENTICATED` cuando la operación la requiera, mientras que la falta de permisos producirá `FORBIDDEN`.
+Los resolvers protegidos deberán verificar la autenticación y los permisos correspondientes mediante controles reutilizables propios de GraphQL. El contexto no podrá asumir que `req.usuario` fue establecido por una ruta REST. La ausencia de sesión producirá `UNAUTHENTICATED` cuando la operación la requiera, mientras que la falta de permisos producirá `FORBIDDEN`.
 
 La consulta pública `yo` devolverá `null` si no existe una sesión válida.
 
@@ -163,13 +168,13 @@ Se descarta porque generaría dos mecanismos de autenticación en una misma apli
 
 **Decisión:** reutilizar la protección CSRF existente para las operaciones autenticadas que ingresen por GraphQL.
 
-Se revisará el orden de ejecución de los middlewares para garantizar que la validación ocurra antes de ejecutar operaciones protegidas.
+El middleware `verificarCsrf()` deberá continuar ejecutándose para solicitudes mutantes mientras exista una sesión vigente. Su integración con Apollo ocurrirá después de `express.json()` y antes de que los resolvers sean ejecutados.
 
-Se mantendrán las propiedades de seguridad de las cookies del TP4, como `HttpOnly`, `SameSite` y `Secure` cuando corresponda.
+Las mutaciones públicas que no requieran sesión, como un login sujeto a aprobación de contrato, no deberán crear una sesión antes de validar credenciales. Las mutaciones protegidas deberán exigir, además de autenticación y autorización, el token CSRF vigente aceptado por el middleware actual mediante el header `x-csrf-token` o el campo `_csrf` ya previsto.
 
-Además, se conservarán las protecciones CSRF ofrecidas por Apollo como defensa complementaria.
+Las operaciones de consulta no modificarán datos y podrán permanecer sujetas a validación solamente según la presencia de una sesión y las reglas existentes. Si el análisis de una operación descubre una mutación protegida, CSRF deberá rechazarla antes de ejecutar cualquier resolutor de esa petición.
 
-La adaptación deberá impedir que los errores de seguridad expongan información sensible.
+El middleware conservará las propiedades de las cookies del TP4: `HttpOnly`, `SameSite` y `Secure` cuando corresponda. Apollo no reemplazará ni ampliará por sí mismo esta protección. Los errores de seguridad no deberán exponer información sensible ni el token almacenado.
 
 **Motivo:** GraphQL no debe abrir una vía alternativa para eludir las correcciones del TP4.
 
@@ -226,9 +231,14 @@ Los errores funcionales se representarán mediante códigos GraphQL definidos po
 - `TOO_MANY_REQUESTS`
 - `INTERNAL_SERVER_ERROR`
 
-Los detalles internos del servidor no deberán exponerse al cliente.
+Se distinguirán dos niveles:
 
-El cliente no asumirá que HTTP 200 significa ausencia de errores: deberá examinar también el arreglo `errors` de la respuesta GraphQL.
+- Los errores de transporte HTTP corresponden a solicitudes que no pueden ser procesadas por la capa Express o Apollo, como JSON malformado, contenido no compatible, CSRF inválido o una solicitud batch rechazada.
+- Los errores de ejecución GraphQL corresponden a validación del documento, errores de resolver o fallos de autorización y deberán aparecer en el arreglo `errors` del documento GraphQL.
+
+Una operación GraphQL válida que resulte en error podrá conservar el estado HTTP esperado por la integración Apollo, pero el cliente deberá inspeccionar `errors`. Los errores HTTP de transporte no deberán presentarse como resolutores ejecutados ni contener trazas internas.
+
+Los detalles internos del servidor no deberán exponerse al cliente. El formateador GraphQL impedirá mostrar stack traces, credenciales, SQL o tokens CSRF.
 
 **Motivo:** mantener contratos de error consistentes y facilitar las pruebas.
 
@@ -260,6 +270,20 @@ Las pruebas que requieran PostgreSQL se ejecutarán en un entorno reproducible. 
 **Alternativa descartada:** sustituir todos los endpoints y tests REST en una única implementación.
 
 **Criterios relacionados:** CA-1 a CA-15.
+
+### D11 — Deshabilitar batching HTTP inicialmente
+
+**Decisión:** durante esta fase base, `/graphql` aceptará una sola operación por solicitud HTTP y rechazará cuerpos que representen lotes de operaciones.
+
+La aceptación de batching HTTP queda fuera del alcance hasta que exista una especificación separada que defina contexto por operación, límites, CSRF y contabilidad de intentos de login.
+
+**Motivo:** evitar introducir ambigüedad de sesión, autorización y límite de intentos antes de implementar la infraestructura base.
+
+**Alternativa descartada:** habilitar batching junto con los primeros resolutores.
+
+Se descarta porque multiplicaría los casos de aislamiento y podría permitir intentos de login agrupados sin una protección explícita.
+
+**Criterios relacionados:** CA-1 y CA-19.
 
 ## Risks / Trade-offs
 
@@ -310,6 +334,18 @@ Las pruebas que requieran PostgreSQL se ejecutarán en un entorno reproducible. 
 **Riesgo:** eliminar REST antes de terminar los resolvers y el frontend puede dejar funcionalidades inaccesibles.
 
 **Mitigación:** mantener la compatibilidad hasta que las operaciones GraphQL equivalentes estén implementadas, probadas y acordadas por el equipo.
+
+### R9 — Evasión del limitador de login mediante GraphQL
+
+**Riesgo:** una mutation GraphQL podría reutilizar directamente el servicio de autenticación sin pasar por el limitador REST.
+
+**Mitigación:** centralizar o reutilizar exactamente el control de intentos del TP4 y comprobar todas las mutaciones de login desde GraphQL, incluyendo varias solicitudes sucesivas.
+
+### R10 — Ambigüedad por batching HTTP
+
+**Riesgo:** habilitar batching sin una política compartida podría mezclar operaciones públicas y protegidas o agrupar intentos de login.
+
+**Mitigación:** rechazar cuerpos batch durante esta fase y probar explícitamente el comportamiento hasta que exista una especificación futura aprobada.
 
 ## Migration Plan
 

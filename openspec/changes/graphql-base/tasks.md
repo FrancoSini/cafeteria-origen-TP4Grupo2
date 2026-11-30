@@ -2,7 +2,7 @@
 
 ## 1. Revisión y preparación SDD
 
-- [ ] 1.1 Revisar `proposal.md`, las tres especificaciones y `design.md`; verificar que todos los criterios CA-1 a CA-18 estén cubiertos mediante revisión documental.
+- [ ] 1.1 Revisar `proposal.md`, las tres especificaciones y `design.md`; verificar que todos los criterios CA-1 a CA-19 estén cubiertos mediante revisión documental.
 - [ ] 1.2 Contrastar el SDL propuesto con la consigna oficial y acordar con Joaquín, Lucía y Franco los tipos, campos, argumentos y resultados; verificar la aprobación grupal documentada.
 - [ ] 1.3 Revisar las integraciones actuales de Express, sesiones, CSRF, servicios y tests; verificar mediante inspección del código que se conocen los puntos de integración.
 - [ ] 1.4 Validar la planificación con `openspec validate graphql-base --strict` y registrar el resultado.
@@ -11,7 +11,7 @@
 ## 2. Preparación del entorno GraphQL
 
 - [ ] 2.1 Incorporar las dependencias compatibles de Apollo Server 4, GraphQL 16 y su integración con Express 4; verificar la instalación y las versiones.
-- [ ] 2.2 Preparar la infraestructura de pruebas Vitest y Supertest sin eliminar las pruebas existentes; verificar que puede ejecutarse un test unitario sin Docker.
+- [ ] 2.2 Preparar Vitest y Supertest para las pruebas GraphQL nuevas sin eliminar ni convertir los tests heredados; verificar que puede ejecutarse un test unitario sin Docker.
 - [ ] 2.3 Crear la estructura inicial de `src/graphql/`; verificar que los módulos se pueden importar y compilar.
 - [ ] 2.4 Registrar y verificar la generación de tipos mediante GraphQL Code Generator; ejecutar el comando de generación y comprobar TypeScript.
 
@@ -24,6 +24,9 @@
 - [ ] 3.5 Escribir tests de validación de campos inexistentes y argumentos incompatibles; verificar el fallo por comportamiento pendiente, cuando corresponda.
 - [ ] 3.6 Completar la validación y el formato GraphQL de errores sin exponer información interna; verificar los tests y registrar los commits correspondientes.
 - [ ] 3.7 Refactorizar la inicialización de Apollo para permitir pruebas sin abrir un puerto; verificar tests y TypeScript antes del commit de refactor.
+- [ ] 3.8 Escribir tests que rechacen un cuerpo HTTP con varias operaciones GraphQL y comprobar que ningún resolver se ejecuta; registrar el ciclo rojo y verde correspondiente a CA-19.
+- [ ] 3.9 Escribir tests del orden entre `express.json()`, CSRF, montaje de Apollo y las rutas REST; verificar que una operación protegida no llega a resolvers sin CSRF válido.
+- [ ] 3.10 Escribir tests que diferencien JSON inválido o batching rechazado de errores de ejecución GraphQL; verificar que los JSON de respuesta no exponen trazas internas ni credenciales.
 
 ## 4. Contrato SDL — CA-3 y CA-18
 
@@ -41,6 +44,8 @@
 - [ ] 5.4 Completar el comportamiento para sesiones inválidas; verificar resultados y registrar los commits correspondientes.
 - [ ] 5.5 Escribir un test que utilice dos sesiones diferentes; verificar el aislamiento de identidad entre solicitudes.
 - [ ] 5.6 Refactorizar la creación del contexto sin modificar el comportamiento; ejecutar pruebas y typecheck.
+- [ ] 5.7 Escribir tests para sesión vencida, sesión revocada y cookie anterior tras logout; verificar que todas producen UNAUTHENTICATED en operaciones protegidas.
+- [ ] 5.8 Escribir tests que comprobien que el contexto y el usuario se construyen nuevamente en cada solicitud y nunca se reutilizan entre sesiones diferentes.
 
 ## 6. Autenticación GraphQL — CA-7, CA-16, CA-17 y CA-18
 
@@ -53,6 +58,9 @@
 - [ ] 6.7 Escribir tests de logout y reutilización de una sesión invalidada; comprobar el rojo.
 - [ ] 6.8 Implementar logout mediante la infraestructura existente; verificar el verde y registrar commit.
 - [ ] 6.9 Refactorizar los resolvers de autenticación manteniendo sus pruebas verdes; verificar y registrar commit de refactor.
+- [ ] 6.10 Escribir tests que ejecuten varios aliases o solicitudes sucesivas de login hasta alcanzar el límite existente y comprobar TOO_MANY_REQUESTS en GraphQL.
+- [ ] 6.11 Verificar que REST y GraphQL comparten el mismo control de intentos y que GraphQL no crea una sesión independiente ni acepta credenciales incorrectas.
+- [ ] 6.12 Escribir tests de logout con CSRF válido e inválido, eliminación de las cookies sid y csrf y reutilización de la cookie de sesión anterior.
 
 ## 7. Autorización y CSRF — CA-9 y CA-10
 
@@ -61,6 +69,10 @@
 - [ ] 7.3 Escribir tests de solicitudes autenticadas con CSRF válido e inválido; comprobar que no existen modificaciones protegidas sin autorización.
 - [ ] 7.4 Integrar correctamente la protección CSRF existente y el tratamiento de errores GraphQL; verificar tests y regresión.
 - [ ] 7.5 Revisar el orden de los middlewares y refactorizar sin debilitar los controles; ejecutar pruebas funcionales y de seguridad.
+- [ ] 7.6 Escribir tests que prueben UNAUTHENTICATED para ausencia de sesión y FORBIDDEN para falta del rol aprobado, sin ejecutar el servicio de negocio.
+- [ ] 7.7 Documentar el permiso por rol solamente después de la aprobación grupal y comprobar mediante tests que el contrato acordado coincide con el resolver.
+- [ ] 7.8 Escribir tests de login público sin sesión, mutation protegida sin CSRF, mutation protegida con CSRF válido y mutación protegida con token y sesión incompatibles.
+- [ ] 7.9 Verificar que el rechazo CSRF ocurre antes de ejecutar resolvers, y que el middleware actual conserva HttpOnly, SameSite y Secure según el entorno.
 
 ## 8. DataLoader — CA-12, CA-13 y CA-15
 
@@ -70,6 +82,8 @@
 - [ ] 8.4 Implementar la correspondencia correcta de resultados y la reutilización dentro de una solicitud; verificar tests y registrar commits.
 - [ ] 8.5 Instrumentar un test que cuente accesos al origen de datos; comprobar que las relaciones solicitadas no generan una consulta individual por referencia.
 - [ ] 8.6 Refactorizar los loaders manteniendo sus pruebas verdes y verificar TypeScript.
+- [ ] 8.7 Escribir tests que intenten reutilizar entidades cargadas después de un cambio de permisos y comprobar que cada solicitud reevaluará autorización.
+- [ ] 8.8 Instrumentar tests de Vitest que verifican una caché independiente por solicitud y ningún loader compartido globalmente.
 
 ## 9. Aislamiento de DataLoader — CA-14
 
@@ -85,8 +99,9 @@
 - [ ] 10.2 Verificar mediante tests que POST /api/admin/imagenes conserva sus controles de acceso y funcionamiento.
 - [ ] 10.3 Ejecutar las pruebas funcionales heredadas y comprobar que GraphQL no rompe las rutas REST que todavía no fueron migradas.
 - [ ] 10.4 Ejecutar las pruebas de seguridad heredadas y el checklist de controles críticos; registrar los resultados.
-- [ ] 10.5 Ejecutar generación de tipos, typecheck, tests nuevos y pruebas de regresión; registrar resultados y corregir cualquier fallo.
+- [ ] 10.5 Ejecutar generación de tipos, typecheck, las pruebas nuevas de Vitest y las pruebas de regresión heredadas; registrar resultados y corregir cualquier fallo.
 - [ ] 10.6 Revisar el historial Git, los criterios de aceptación, las tareas completadas y la evidencia de TDD; verificar que todos los commits son locales y corresponden a cambios reales.
+- [ ] 10.7 Ejecutar una regresión integral de Vitest y Supertest que comprueba sesión, CSRF, autorización, batching rechazado, login limitado y aislamiento de DataLoader.
 
 ## Workflow follow-up
 

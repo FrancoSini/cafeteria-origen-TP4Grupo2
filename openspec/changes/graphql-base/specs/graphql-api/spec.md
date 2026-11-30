@@ -1,4 +1,3 @@
-
 # Spec Delta
 
 ## Purpose
@@ -105,22 +104,40 @@ El sistema SHALL entregar respuestas compatibles con GraphQL, diferenciando los 
 - **THEN** la respuesta contiene un arreglo errors
 - **AND** no expone trazas internas, credenciales ni detalles sensibles
 
-### Requirement: CA-5 - Compatibilidad durante la migración
+#### Scenario: CA-4.3 - Error de transporte y error de ejecución
+- **GIVEN** que una solicitud llega al endpoint GraphQL
+- **WHEN** el contenido es incompatible con el transporte o el documento GraphQL no puede ejecutarse
+- **THEN** el servidor diferencia el rechazo HTTP del error de ejecución GraphQL
+- **AND** no informa trazas internas ni transforma una falla de transporte en una ejecución parcial
 
-El sistema MUST conservar los endpoints REST expresamente requeridos por la consigna y no eliminar rutas de negocio antes de disponer de reemplazos GraphQL verificados.
+### Requirement: CA-19 - Batching HTTP deshabilitado
 
-#### Scenario: CA-5.1 - Ruta de salud conservada
-- **GIVEN** que la aplicación se encuentra disponible
-- **WHEN** un cliente consulta GET /api/salud
-- **THEN** obtiene una respuesta de salud compatible con el TP4
+El sistema MUST rechazar inicialmente los cuerpos HTTP de batching que representen varias operaciones GraphQL, mientras no exista una especificación aprobada que las permita.
 
-#### Scenario: CA-5.2 - Carga de imágenes conservada
-- **GIVEN** que un administrador autenticado cumple los controles de seguridad
-- **WHEN** utiliza POST /api/admin/imagenes con una solicitud válida
-- **THEN** la operación de carga conserva el comportamiento autorizado del TP4
+#### Scenario: CA-19.1 - Cuerpo batch rechazado
+- **GIVEN** que el endpoint GraphQL está disponible
+- **WHEN** el cliente envía un arreglo de operaciones en lugar de una única operación GraphQL
+- **THEN** el servidor rechaza la solicitud como error de transporte
+- **AND** no ejecuta ninguno de los resolvers incluidos
 
-#### Scenario: CA-5.3 - Migración progresiva
-- **GIVEN** que una operación de negocio todavía no cuenta con reemplazo GraphQL validado
-- **WHEN** se incorpora la infraestructura GraphQL
-- **THEN** el comportamiento REST existente permanece disponible
-- **AND** sus pruebas de regresión continúan aprobando
+#### Scenario: CA-19.2 - Operación única aceptada
+- **GIVEN** que el cliente envía una operación GraphQL única en formato compatible
+- **WHEN** el documento es válido y cumple los controles HTTP
+- **THEN** el servidor puede procesar la operación según su autenticación y autorización
+- **AND** no se aplica ninguna semántica batch no aprobada
+
+### Requirement: CA-20 - Control de versiones
+
+El sistema SHALL permitir la coexistencia de múltiples versiones del esquema GraphQL para soportar una transición gradual entre versiones.
+
+#### Scenario: CA-20.1 - Consulta de versión específica
+- **GIVEN** que el esquema tiene versiones
+- **WHEN** un cliente solicita una versión específica
+- **THEN** el servidor responde con el esquema correspondiente a esa versión
+- **AND** las versiones anteriores siguen disponibles
+
+#### Scenario: CA-20.2 - Mutación en nueva versión
+- **GIVEN** que una mutación se ha modificado en una nueva versión
+- **WHEN** un cliente intenta usar la mutación de la versión anterior
+- **THEN** el servidor puede redirigir o adaptar la solicitud a la nueva versión
+- **AND** se registra el uso de versiones antiguas para análisis de migración

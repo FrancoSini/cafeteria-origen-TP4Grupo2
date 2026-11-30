@@ -1,4 +1,3 @@
-
 # Spec Delta
 
 ## Purpose
@@ -52,6 +51,18 @@ El sistema MUST impedir que las cargas almacenadas temporalmente durante una sol
 - **WHEN** realiza una nueva solicitud GraphQL
 - **THEN** el sistema vuelve a evaluar sus permisos
 - **AND** no devuelve información privada procedente de cargas anteriores
+
+#### Scenario: CA-14.3 - Contexto y loader creados por solicitud
+- **GIVEN** que dos solicitudes GraphQL son procesadas por el servidor
+- **WHEN** cada contexto construye sus instancias DataLoader
+- **THEN** no existe una caché compartida entre las solicitudes
+- **AND** la identidad y los permisos utilizados pertenecen a la solicitud actual
+
+#### Scenario: CA-14.4 - Autorización independiente del loader
+- **GIVEN** que una entidad puede ser recuperada por una operación de GraphQL
+- **WHEN** el DataLoader devuelve la entidad
+- **THEN** el sistema vuelve a aplicar autenticación y autorización para el acceso solicitado
+- **AND** una coincidencia válida en el loader no sustituye el control de permisos
 
 ### Requirement: CA-15 - Eficiencia de consultas relacionadas
 
