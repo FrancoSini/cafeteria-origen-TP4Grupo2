@@ -14,7 +14,7 @@ describe('CA - Query.yo con sesión existente', () => {
         id: 1,
         username: 'mateo',
         nombre: 'Mateo',
-        rol: 'ADMIN',
+        rol: 'admin',
       },
       creadaEn: Date.now(),
       expiraEn: Date.now() + 60_000,
