@@ -3,24 +3,7 @@ import { ApolloServer } from '@apollo/server';
 import { expressMiddleware } from '@apollo/server/express4';
 import type { RequestHandler } from 'express';
 
-const typeDefs = `#graphql
-  enum Rol {
-    ADMIN
-    BARISTA
-    MOZO
-    CLIENTE
-  }
-
-  type Usuario {
-    id: ID!
-    usuario: String!
-    rol: Rol!
-  }
-
-  type Query {
-    yo: Usuario
-  }
-`;
+import { typeDefs } from './schema';
 
 const apollo = new ApolloServer({
   typeDefs,
