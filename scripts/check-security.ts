@@ -368,10 +368,10 @@ const CONTROLES: Control[] = [
     categoria: 'Autenticación y sesiones',
     titulo: 'Hay protección contra fuerza bruta',
     detalle:
-      'Aplicar rate limiting con express-rate-limit (ya instalado) sobre el endpoint de login, con límite por IP y por cuenta.',
+      'Verificar que exista un limitador de login con control de intentos fallidos y concurrencia. REST y GraphQL deben reutilizarlo.',
     tipo: 'presente',
-    archivos: ['src'],
-    patron: /express-rate-limit|rateLimit|rate_limit/i,
+    archivos: ['src/graphql/limite-login.ts'],
+    patron: /export\s+function\s+verificarLimiteLogin\s*\(/,
     critico: true,
   },
   {
