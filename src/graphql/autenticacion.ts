@@ -6,7 +6,11 @@ import { crearSesion } from '../middleware/sesion';
 
 import type { ContextoGraphql } from './contexto';
 import { convertirUsuarioGraphql } from './adaptadores';
-import { verificarLimiteLogin } from './limite-login';
+
+import {
+  verificarLimiteLogin,
+  registrarFalloLogin,
+} from './limite-login';
 
 export interface ArgumentosLogin {
   usuario: string;
@@ -28,17 +32,16 @@ export async function iniciarSesionGraphql(
     });
   }
 
-  // Se verifica el límite antes de autenticar.
-  // Cada alias GraphQL ejecuta esta comprobación.
-  verificarLimiteLogin(
-    contexto.req.ip ??
-      contexto.req.socket.remoteAddress ??
-      'desconocida'
-  );
+  // Controlamos el límite por solicitud y los fallos por IP.
+  verificarLimiteLogin(contexto.req);
 
+  // Reutilizamos la autenticación existente del TP4.
   const usuario = await usuarios.autenticar(username, password);
 
   if (!usuario) {
+    // Solo contabilizamos el intento si la autenticación falló.
+    registrarFalloLogin(contexto.req);
+
     throw new GraphQLError('Credenciales inválidas.', {
       extensions: {
         code: 'UNAUTHENTICATED',
@@ -46,6 +49,7 @@ export async function iniciarSesionGraphql(
     });
   }
 
+  // Un login correcto no suma al contador de fallos por IP.
   crearSesion(contexto.req, contexto.res, {
     id: usuario.id,
     username: usuario.username,
