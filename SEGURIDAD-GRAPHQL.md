@@ -18,45 +18,40 @@ La documentación incluye las vulnerabilidades 25 a 32. Las secciones correspond
 
 ### Problema y riesgo
 
-GraphQL permite realizar consultas de introspección para conocer los tipos, campos y operaciones que ofrece una API.
-
-Esta funcionalidad resulta útil durante el desarrollo, pero en producción puede facilitar que una persona descubra la estructura de la aplicación y encuentre operaciones que después intente utilizar de manera indebida.
+GraphQL permite consultar los tipos, campos y operaciones de su esquema mediante introspección (`__schema` y `__type`). Es útil para desarrollar, pero en producción puede ayudar a identificar operaciones sensibles y explorar la superficie de ataque. Deshabilitarla reduce información expuesta; **no reemplaza el control de permisos**.
 
 ### Corrección implementada
 
-En `src/graphql/seguridad.ts` implementamos la función `introspeccionHabilitada()`, que permite la introspección solamente cuando la aplicación no se ejecuta en producción.
+En `src/graphql/seguridad.ts`, `introspeccionHabilitada()` devuelve `false` cuando `NODE_ENV === 'production'`. `src/graphql/middleware.ts` utiliza ese valor en la opción `introspection` de Apollo Server.
 
-Apollo Server utiliza esta función mediante su propiedad `introspection`.
+### Comprobación automatizada
 
-### Prueba realizada
+**Archivo:** `tests/graphql/seguridad-introspeccion.test.ts`.
 
-Archivo: `tests/graphql/seguridad-introspeccion.test.ts`.
+- Con `NODE_ENV=development`, una consulta nombrada a `__schema { queryType { name } types { name } }` responde HTTP 200 y devuelve tipos.
+- Con `NODE_ENV=production`, la misma consulta responde HTTP 400, no devuelve `data` y reporta un error `GRAPHQL_VALIDATION_FAILED`, sin sugerencias del esquema.
+- **Resultado registrado el 01/12/2026:** 2/2 tests aprobados.
 
-Simulamos `NODE_ENV=production` y enviamos una consulta que solicita información mediante `__schema`.
+Comando:
 
-Verificamos que:
+```powershell
+node --env-file=.env .
+ode_modulesitestitest.mjs run tests/graphql/seguridad-introspeccion.test.ts
+```
 
-- El servidor devuelve HTTP 400.
-- No se devuelven datos de introspección.
-- La respuesta contiene un error.
+### Observación manual y evidencia anterior
 
-**Resultado:** prueba automatizada aprobada.
-
-**Evidencia del estado vulnerable anterior a la corrección:** pendiente de incorporar.
+**Pendiente:** adjuntar capturas o registro de observación manual en localhost con la API configurada en desarrollo y producción. El test automatizado confirma el comportamiento actual, pero **no constituye evidencia histórica de una versión vulnerable antes de la corrección**. También queda por verificar manualmente que no se exponga Sandbox/Playground en producción.
 
 ### Reflexión
 
-Con esta vulnerabilidad aprendimos que una funcionalidad útil para programar también puede representar un riesgo cuando una aplicación está publicada.
-
-Nos permitió entender la importancia de diferenciar los entornos de desarrollo y producción, porque no todas las herramientas deben quedar disponibles para cualquier usuario.
-
-También aprendimos que bloquear la introspección ayuda a reducir la información expuesta, pero no reemplaza la autenticación ni los permisos que deben tener las operaciones.
+La introspección simplifica el desarrollo, pero conviene restringirla cuando la API está publicada para reducir la información que se expone. Aprendimos a diferenciar configuraciones por entorno y a comprobarlas con pruebas reproducibles. Esta medida complementa, pero no sustituye, la autenticación y la autorización por resolver.
 
 ---
 
 ## Vulnerabilidad 26 — Pendiente de integración grupal
 
-**Responsable:** pendiente de confirmar.
+**Responsable:** Joaquín.
 
 **Problema y riesgo:** pendiente.
 
@@ -70,7 +65,7 @@ También aprendimos que bloquear la introspección ayuda a reducir la informaci�
 
 ## Vulnerabilidad 27 — Pendiente de integración grupal
 
-**Responsable:** pendiente de confirmar.
+**Responsable:** Lucía.
 
 **Problema y riesgo:** pendiente.
 
@@ -84,7 +79,7 @@ También aprendimos que bloquear la introspección ayuda a reducir la informaci�
 
 ## Vulnerabilidad 28 — Pendiente de integración grupal
 
-**Responsable:** pendiente de confirmar.
+**Responsable:** Lucía.
 
 **Problema y riesgo:** pendiente.
 
@@ -98,7 +93,7 @@ También aprendimos que bloquear la introspección ayuda a reducir la informaci�
 
 ## Vulnerabilidad 29 — Pendiente de integración grupal
 
-**Responsable:** pendiente de confirmar.
+**Responsable:** Joaquín.
 
 **Problema y riesgo:** pendiente.
 
@@ -112,7 +107,7 @@ También aprendimos que bloquear la introspección ayuda a reducir la informaci�
 
 ## Vulnerabilidad 30 — Pendiente de integración grupal
 
-**Responsable:** pendiente de confirmar.
+**Responsable:** Franco.
 
 **Problema y riesgo:** pendiente.
 
@@ -130,52 +125,42 @@ También aprendimos que bloquear la introspección ayuda a reducir la informaci�
 
 ### Problema y riesgo
 
-Cuando enviamos una consulta GraphQL que contiene un campo inexistente, el servidor puede responder con un mensaje que sugiera nombres de campos válidos.
-
-Aunque parezca una ayuda para el desarrollador, en producción puede utilizarse para descubrir la estructura interna de la API mediante consultas incorrectas.
+Si una consulta contiene un campo inexistente, el validador de GraphQL puede sugerir nombres válidos con mensajes como `Did you mean ...?`. En producción estas respuestas pueden servir para enumerar operaciones y campos del esquema.
 
 ### Corrección implementada
 
-En `src/graphql/seguridad.ts` implementamos `formatearErrorGraphql()`.
+En `src/graphql/seguridad.ts`, `formatearErrorGraphql()` sustituye los mensajes de error con código `GRAPHQL_VALIDATION_FAILED` por el texto genérico `Consulta GraphQL no válida.` cuando `NODE_ENV === 'production'`. Se conserva el código del error sin divulgar sugerencias. En desarrollo se mantienen los errores detallados para facilitar la depuración.
 
-Cuando la aplicación se ejecuta en producción y se produce un error `GRAPHQL_VALIDATION_FAILED`, la función reemplaza el mensaje original por:
+### Comprobación automatizada
 
-`Consulta GraphQL no válida.`
+**Archivo:** `tests/graphql/seguridad-esquema.test.ts`.
 
-De esta forma evitamos que las respuestas de validación revelen nombres de campos o sugerencias del esquema.
+Se envía una consulta nombrada con el campo inexistente `yoo`:
 
-### Prueba realizada
+- En desarrollo, la respuesta HTTP 400 contiene una sugerencia (`Did you mean`) hacia `yo`.
+- En producción, la respuesta HTTP 400 no contiene `data`, devuelve exactamente el mensaje genérico y conserva `extensions.code = GRAPHQL_VALIDATION_FAILED`.
+- **Resultado registrado el 01/12/2026:** 2/2 tests aprobados.
 
-Archivo: `tests/graphql/seguridad-esquema.test.ts`.
+Comando:
 
-Simulamos `NODE_ENV=production` y enviamos una consulta con el campo inexistente `yoo`.
+```powershell
+node --env-file=.env .
+ode_modulesitestitest.mjs run tests/graphql/seguridad-esquema.test.ts
+```
 
-Verificamos que:
+### Observación manual y evidencia anterior
 
-- El servidor devuelve HTTP 400.
-- No devuelve datos.
-- El mensaje es exactamente `Consulta GraphQL no válida.`
-- No contiene sugerencias como `Did you mean`.
-- No revela el nombre del campo válido `yo`.
-- Conserva el código `GRAPHQL_VALIDATION_FAILED`.
-
-**Resultado:** prueba automatizada aprobada.
-
-**Evidencia del estado vulnerable anterior a la corrección:** pendiente de incorporar.
+**Pendiente:** adjuntar la observación manual en localhost y cualquier registro histórico disponible de una respuesta que exponía sugerencias antes de la corrección. La comparación automatizada desarrollo/producción no prueba por sí sola cómo se comportaba una versión anterior vulnerable.
 
 ### Reflexión
 
-Esta vulnerabilidad nos hizo entender que los mensajes de error también forman parte de la seguridad de una aplicación.
-
-Antes de trabajarla, un mensaje que sugiere el nombre correcto de un campo podía parecer algo sin importancia. Sin embargo, descubrimos que esa información puede ayudar a alguien a conocer operaciones que no debería identificar fácilmente.
-
-Aprendimos que durante el desarrollo podemos necesitar errores detallados, pero en producción es mejor mostrar mensajes controlados que no revelen información interna.
+Los mensajes de error también pueden divulgar información. Aprendimos a conservar detalles útiles en desarrollo y a devolver mensajes controlados en producción. Ocultar nombres sugeridos reduce filtraciones, aunque los permisos de cada campo sensible deben verificarse igualmente en los resolvers.
 
 ---
 
 ## Vulnerabilidad 32 — Pendiente de integración grupal
 
-**Responsable:** pendiente de confirmar.
+**Responsable:** Franco.
 
 **Problema y riesgo:** pendiente.
 
