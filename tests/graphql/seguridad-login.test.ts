@@ -167,6 +167,60 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
 
     // Los siete logins correctos deben llegar al servicio.
     expect(autenticar).toHaveBeenCalledTimes(7);
+  
+  }); 
+  it('debe permitir nuevos intentos cuando vencen los 15 minutos', async () => {
+    const autenticar = vi
+      .spyOn(usuarios, 'autenticar')
+      .mockResolvedValue(null);
+
+    const query = `
+      mutation {
+        login(usuario: "usuario_inexistente", contrasena: "incorrecta") {
+          id
+        }
+      }
+    `;
+
+    const inicio = Date.now();
+
+    vi.setSystemTime(inicio);
+
+    try {
+      // Cinco intentos fallidos consumen el límite.
+      for (let intento = 0; intento < 5; intento++) {
+        await request(app)
+          .post('/graphql')
+          .send({ query });
+      }
+
+      expect(autenticar).toHaveBeenCalledTimes(5);
+
+      // El sexto intento debe quedar bloqueado.
+      const bloqueado = await request(app)
+        .post('/graphql')
+        .send({ query });
+
+      expect(bloqueado.body.errors?.[0]?.extensions?.code)
+        .toBe('TOO_MANY_REQUESTS');
+
+      expect(autenticar).toHaveBeenCalledTimes(5);
+
+      // Simulamos el paso de 15 minutos y un segundo.
+      vi.setSystemTime(inicio + 15 * 60 * 1000 + 1000);
+
+      const nuevoIntento = await request(app)
+        .post('/graphql')
+        .send({ query });
+
+      expect(nuevoIntento.body.errors?.[0]?.extensions?.code)
+        .toBe('UNAUTHENTICATED');
+
+      // El servicio vuelve a verificar las credenciales.
+      expect(autenticar).toHaveBeenCalledTimes(6);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
 
