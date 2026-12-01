@@ -1,21 +1,14 @@
 
 import type { ContextoGraphql } from './contexto';
+import type { Resolvers } from './generated/graphql';
+
 import { convertirUsuarioGraphql } from './adaptadores';
-
-import {
-  iniciarSesionGraphql,
-  type ArgumentosLogin,
-} from './autenticacion';
-
+import { iniciarSesionGraphql } from './autenticacion';
 import { cerrarSesionGraphql } from './cierre-sesion';
 
 export const resolvers = {
   Query: {
-    yo: (
-      _parent: unknown,
-      _args: Record<string, never>,
-      contexto: ContextoGraphql
-    ) => {
+    yo: (_parent, _args, contexto) => {
       if (!contexto.usuario) {
         return null;
       }
@@ -25,16 +18,10 @@ export const resolvers = {
   },
 
   Mutation: {
-    login: (
-      _parent: unknown,
-      args: ArgumentosLogin,
-      contexto: ContextoGraphql
-    ) => iniciarSesionGraphql(args, contexto),
+    login: (_parent, args, contexto) =>
+      iniciarSesionGraphql(args, contexto),
 
-    logout: (
-      _parent: unknown,
-      _args: Record<string, never>,
-      contexto: ContextoGraphql
-    ) => cerrarSesionGraphql(contexto),
+    logout: (_parent, _args, contexto) =>
+      cerrarSesionGraphql(contexto),
   },
-};
+} satisfies Resolvers<ContextoGraphql>;

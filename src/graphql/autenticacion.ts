@@ -5,6 +5,11 @@ import * as usuarios from '../services/usuarios.service';
 import { crearSesion } from '../middleware/sesion';
 
 import type { ContextoGraphql } from './contexto';
+import type {
+  MutationLoginArgs,
+  Usuario,
+} from './generated/graphql';
+
 import { convertirUsuarioGraphql } from './adaptadores';
 
 import {
@@ -13,15 +18,10 @@ import {
   liberarIntentoLogin,
 } from './limite-login';
 
-export interface ArgumentosLogin {
-  usuario: string;
-  contrasena: string;
-}
-
 export async function iniciarSesionGraphql(
-  args: ArgumentosLogin,
+  args: MutationLoginArgs,
   contexto: ContextoGraphql
-) {
+): Promise<Usuario> {
   const username = args.usuario.trim();
   const password = args.contrasena;
 
