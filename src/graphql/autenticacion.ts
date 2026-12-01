@@ -10,6 +10,7 @@ import { convertirUsuarioGraphql } from './adaptadores';
 import {
   verificarLimiteLogin,
   registrarFalloLogin,
+  liberarIntentoLogin,
 } from './limite-login';
 
 export interface ArgumentosLogin {
@@ -32,35 +33,42 @@ export async function iniciarSesionGraphql(
     });
   }
 
-  // Controlamos el límite por solicitud y los fallos por IP.
+  // Verificamos y reservamos un intento antes de autenticar.
   verificarLimiteLogin(contexto.req);
 
-  // Reutilizamos la autenticación existente del TP4.
-  const usuario = await usuarios.autenticar(username, password);
+  try {
+    // Reutilizamos el servicio de autenticación del TP4.
+    const usuario = await usuarios.autenticar(username, password);
 
-  if (!usuario) {
-    // Solo contabilizamos el intento si la autenticación falló.
-    registrarFalloLogin(contexto.req);
+    if (!usuario) {
+      // Solo se acumulan las autenticaciones fallidas.
+      registrarFalloLogin(contexto.req);
 
-    throw new GraphQLError('Credenciales inválidas.', {
-      extensions: {
-        code: 'UNAUTHENTICATED',
-      },
+      throw new GraphQLError('Credenciales inválidas.', {
+        extensions: {
+          code: 'UNAUTHENTICATED',
+        },
+      });
+    }
+
+    // Reutilizamos las sesiones y cookies del TP4.
+    crearSesion(contexto.req, contexto.res, {
+      id: usuario.id,
+      username: usuario.username,
+      rol: usuario.rol,
+      nombre: usuario.nombre,
     });
+
+    // Devolvemos únicamente los datos públicos.
+    return convertirUsuarioGraphql({
+      id: usuario.id,
+      username: usuario.username,
+      rol: usuario.rol,
+      nombre: usuario.nombre,
+    });
+  } finally {
+    // Liberamos siempre el intento pendiente.
+    // También se ejecuta si la autenticación genera un error.
+    liberarIntentoLogin(contexto.req);
   }
-
-  // Un login correcto no suma al contador de fallos por IP.
-  crearSesion(contexto.req, contexto.res, {
-    id: usuario.id,
-    username: usuario.username,
-    rol: usuario.rol,
-    nombre: usuario.nombre,
-  });
-
-  return convertirUsuarioGraphql({
-    id: usuario.id,
-    username: usuario.username,
-    rol: usuario.rol,
-    nombre: usuario.nombre,
-  });
 }

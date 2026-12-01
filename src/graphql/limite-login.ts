@@ -10,10 +10,13 @@ interface RegistroIntentos {
   expiraEn: number;
 }
 
-// Solo contabiliza autenticaciones fallidas por IP.
+// Intentos fallidos acumulados por IP.
 const intentosFallidos = new Map<string, RegistroIntentos>();
 
-// Contabiliza cada ejecución de login dentro de una petición HTTP.
+// Autenticaciones que todavía están en ejecución.
+const intentosPendientes = new Map<string, number>();
+
+// Cantidad de logins ejecutados en una misma petición HTTP.
 let intentosPorSolicitud = new WeakMap<Request, number>();
 
 function obtenerIp(req: Request): string {
@@ -31,33 +34,43 @@ function errorLimiteLogin(): GraphQLError {
   );
 }
 
+function obtenerFallosVigentes(ip: string): number {
+  const registro = intentosFallidos.get(ip);
+
+  if (!registro) {
+    return 0;
+  }
+
+  if (Date.now() >= registro.expiraEn) {
+    intentosFallidos.delete(ip);
+    return 0;
+  }
+
+  return registro.cantidad;
+}
+
 export function verificarLimiteLogin(req: Request): void {
-  // Primero verificamos el límite por solicitud.
-  // Esto evita que los alias GraphQL salteen la protección.
+  const ip = obtenerIp(req);
+
+  // Protección contra múltiples alias en la misma solicitud.
   const cantidadSolicitud = intentosPorSolicitud.get(req) ?? 0;
 
   if (cantidadSolicitud >= MAX_INTENTOS) {
     throw errorLimiteLogin();
   }
 
-  intentosPorSolicitud.set(req, cantidadSolicitud + 1);
+  // Protección contra fuerza bruta y concurrencia.
+  const fallidos = obtenerFallosVigentes(ip);
+  const pendientes = intentosPendientes.get(ip) ?? 0;
 
-  // Después verificamos los fallos acumulados por IP.
-  const ip = obtenerIp(req);
-  const registro = intentosFallidos.get(ip);
-
-  if (!registro) {
-    return;
-  }
-
-  if (Date.now() >= registro.expiraEn) {
-    intentosFallidos.delete(ip);
-    return;
-  }
-
-  if (registro.cantidad >= MAX_INTENTOS) {
+  if (fallidos + pendientes >= MAX_INTENTOS) {
     throw errorLimiteLogin();
   }
+
+  // Reservamos el intento antes de ejecutar autenticación.
+  // No existe un await entre comprobar y reservar.
+  intentosPorSolicitud.set(req, cantidadSolicitud + 1);
+  intentosPendientes.set(ip, pendientes + 1);
 }
 
 export function registrarFalloLogin(req: Request): void {
@@ -71,13 +84,26 @@ export function registrarFalloLogin(req: Request): void {
       cantidad: 1,
       expiraEn: ahora + VENTANA_MS,
     });
+
     return;
   }
 
   registro.cantidad++;
 }
 
-// Utilidad exclusiva para aislar los tests.
+export function liberarIntentoLogin(req: Request): void {
+  const ip = obtenerIp(req);
+  const pendientes = intentosPendientes.get(ip) ?? 0;
+
+  if (pendientes <= 1) {
+    intentosPendientes.delete(ip);
+    return;
+  }
+
+  intentosPendientes.set(ip, pendientes - 1);
+}
+
+// Exclusivo para aislar las pruebas automatizadas.
 export function reiniciarLimiteLoginParaTests(): void {
   if (process.env.NODE_ENV !== 'test') {
     throw new Error(
@@ -86,5 +112,6 @@ export function reiniciarLimiteLoginParaTests(): void {
   }
 
   intentosFallidos.clear();
+  intentosPendientes.clear();
   intentosPorSolicitud = new WeakMap<Request, number>();
 }
