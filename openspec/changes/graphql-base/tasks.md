@@ -128,3 +128,12 @@
 - `npm run codegen`: correcto, generación completada.
 - `npm run typecheck`: correcto, sin errores TypeScript.
 - Tareas verificadas: 2.4 y 4.4.
+
+
+### Regresión GraphQL — 01/12/2026
+
+- Comando: `docker compose exec -T -e NODE_ENV=test app npx vitest run tests/graphql`.
+- Resultado: 11 archivos de tests aprobados; 26/26 pruebas aprobadas.
+- Cobertura ejecutada: endpoint, login, logout, sesiones, limitador compartido REST/GraphQL, DataLoader y vulnerabilidades 25 y 31.
+- Observación: la ejecución local en Windows requiere configurar `DB_PASSWORD`; dentro de Docker debe utilizarse `NODE_ENV=test` para habilitar el reinicio del limitador de autenticación exclusivamente durante las pruebas.
+- Pendiente: comprobar la ejecución de los tests correspondientes sin Docker, según la consigna.
