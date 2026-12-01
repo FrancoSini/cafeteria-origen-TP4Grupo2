@@ -137,3 +137,11 @@
 - Cobertura ejecutada: endpoint, login, logout, sesiones, limitador compartido REST/GraphQL, DataLoader y vulnerabilidades 25 y 31.
 - Observación: la ejecución local en Windows requiere configurar `DB_PASSWORD`; dentro de Docker debe utilizarse `NODE_ENV=test` para habilitar el reinicio del limitador de autenticación exclusivamente durante las pruebas.
 - Pendiente: comprobar la ejecución de los tests correspondientes sin Docker, según la consigna.
+
+### Ejecución local de pruebas — 01/12/2026
+
+- `npm test`: 26/26 pruebas GraphQL aprobadas sin Docker.
+- `npm run typecheck`: correcto.
+- Se incorporó `cross-env@7` para configurar el entorno de pruebas.
+- Las pruebas REST heredadas se conservaron mediante `npm run test:rest`.
+- Pendiente: integrar los módulos GraphQL del resto del equipo y comprobar la regresión final.
