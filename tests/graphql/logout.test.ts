@@ -10,7 +10,7 @@ describe('Mutation.logout - Cierre de sesión GraphQL', () => {
     sesiones.clear();
   });
 
-  it('debe invalidar una sesión existente mediante logout', async () => {
+  it('debe invalidar la sesión y eliminar las cookies', async () => {
     const sid = 'sesion-prueba-graphql';
     const csrfToken = 'token-prueba';
 
@@ -47,6 +47,29 @@ describe('Mutation.logout - Cierre de sesión GraphQL', () => {
 
     // La sesión debe eliminarse del servidor.
     expect(sesiones.has(sid)).toBe(false);
+
+    // También deben eliminarse las cookies del navegador.
+    const cookies = respuesta.headers['set-cookie'];
+
+    expect(cookies).toBeDefined();
+
+    const cookiesRespuesta = Array.isArray(cookies)
+      ? cookies
+      : [cookies];
+
+    expect(
+      cookiesRespuesta.some((cookie: string) =>
+        /^sid=;/.test(cookie) &&
+        /Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(cookie)
+      )
+    ).toBe(true);
+
+    expect(
+      cookiesRespuesta.some((cookie: string) =>
+        /^csrf=;/.test(cookie) &&
+        /Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(cookie)
+      )
+    ).toBe(true);
   });
 
   it('debe devolver null en Query.yo despues del logout', async () => {
