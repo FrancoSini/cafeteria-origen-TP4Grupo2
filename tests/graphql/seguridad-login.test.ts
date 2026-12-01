@@ -93,5 +93,46 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
     ).toBe(true);
   });
 
+  it('debe limitar los alias con credenciales validas', async () => {
+    const autenticar = vi
+      .spyOn(usuarios, 'autenticar')
+      .mockResolvedValue({
+        id: 1,
+        username: 'mateo',
+        nombre: 'Mateo',
+        rol: 'admin',
+        password: 'hash-de-prueba',
+        creado_en: new Date(),
+      });
+
+    const alias = Array.from(
+      { length: 7 },
+      (_, indice) => `
+        intento${indice + 1}: login(
+          usuario: "mateo",
+          contrasena: "correcta"
+        ) {
+          id
+        }
+      `
+    ).join('\n');
+
+    const respuesta = await request(app)
+      .post('/graphql')
+      .send({
+        query: `mutation { ${alias} }`,
+      });
+
+    // Cada alias consume un intento en la política actual.
+    expect(autenticar).toHaveBeenCalledTimes(5);
+
+    const bloqueos = respuesta.body.errors?.filter(
+      (error: { extensions?: { code?: string } }) =>
+        error.extensions?.code === 'TOO_MANY_REQUESTS'
+    ) ?? [];
+
+    expect(bloqueos.length).toBeGreaterThanOrEqual(1);
+  });
+
 
 });
