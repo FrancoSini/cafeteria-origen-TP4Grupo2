@@ -1,54 +1,75 @@
+
 import express from 'express';
+import { GraphQLError } from 'graphql';
+
 import * as usuarios from '../services/usuarios.service';
-import { crearSesion, destruirSesion, obtenerSesion } from '../middleware/sesion';
+import {
+  crearSesion,
+  destruirSesion,
+  obtenerSesion,
+} from '../middleware/sesion';
 
-import rateLimit from 'express-rate-limit';
-
+import {
+  verificarLimiteLogin,
+  registrarFalloLogin,
+  liberarIntentoLogin,
+} from '../graphql/limite-login';
 
 const router = express.Router();
 
-
-
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  skipSuccessfulRequests: true,
-  message: {
-    error: 'Demasiados intentos de inicio de sesión. Intentá nuevamente más tarde.',
-  },
-});
-
 /**
- * Inicio de sesión.
+ * Inicio de sesión REST.
  *
- * FALLAS:
- *  - Inyección SQL en la verificación de credenciales (ver usuarios.service).
- *  - Contraseñas almacenadas en texto plano.
- *  - Mensajes de error que distinguen "usuario inexistente" de "contraseña
- *    incorrecta" → enumeración de usuarios.
- *  - Sin rate limiting ni bloqueo: fuerza bruta ilimitada.
- *  - El identificador de sesión no se regenera (fijación de sesión).
+ * Comparte el límite de intentos con Mutation.login
+ * de GraphQL.
  */
-router.post('/login', loginLimiter, async (req, res, next) => {
-  try {
-    const { username, password } = req.body || {};
+router.post('/login', async (req, res, next) => {
+  const { username, password } = req.body || {};
 
-    if (!username || !password) {
-      return res.status(400).json({ error: 'Falta usuario o contraseña.' });
+  if (
+    typeof username !== 'string' ||
+    typeof password !== 'string' ||
+    !username.trim() ||
+    !password
+  ) {
+    return res.status(400).json({
+      error: 'Falta usuario o contraseña.',
+    });
+  }
+
+  // Verificamos y reservamos un intento.
+  // REST y GraphQL utilizan el mismo limitador.
+  try {
+    verificarLimiteLogin(req);
+  } catch (error) {
+    if (
+      error instanceof GraphQLError &&
+      error.extensions.code === 'TOO_MANY_REQUESTS'
+    ) {
+      return res.status(429).json({
+        error: 'Demasiados intentos de inicio de sesión. Intentá nuevamente más tarde.',
+      });
     }
 
-    // La verificación de credenciales es la consulta concatenada (SQLi).
-    const usuario = await usuarios.autenticar(username, password);
+    return next(error);
+  }
+
+  try {
+    const usuario = await usuarios.autenticar(
+      username.trim(),
+      password
+    );
 
     if (!usuario) {
-      
+      // El fallo también cuenta para GraphQL.
+      registrarFalloLogin(req);
+
       return res.status(401).json({
         error: 'Credenciales invalidas.',
       });
     }
-    
+
+    // Reutilizamos el sistema de sesiones del TP4.
     crearSesion(req, res, {
       id: usuario.id,
       username: usuario.username,
@@ -56,7 +77,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       nombre: usuario.nombre,
     });
 
-    res.json({
+    return res.json({
       mensaje: `¡Bienvenido, ${usuario.nombre}!`,
       usuario: {
         id: usuario.id,
@@ -65,38 +86,60 @@ router.post('/login', loginLimiter, async (req, res, next) => {
         nombre: usuario.nombre,
       },
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    return next(error);
+  } finally {
+    // Liberamos el intento incluso si ocurre un error.
+    liberarIntentoLogin(req);
   }
 });
 
+/**
+ * Cierre de sesión REST.
+ */
 router.post('/logout', (req, res) => {
   destruirSesion(req);
+
   res.clearCookie('sid', { path: '/' });
   res.clearCookie('csrf', { path: '/' });
-  res.json({ mensaje: 'Sesión cerrada.' });
+
+  res.json({
+    mensaje: 'Sesión cerrada.',
+  });
 });
 
-/** Devuelve el usuario de la sesión actual. */
+/**
+ * Devuelve el usuario de la sesión actual.
+ */
 router.get('/yo', (req, res) => {
   const sesion = obtenerSesion(req);
+
   if (!sesion) {
-    return res.status(401).json({ error: 'Necesitás iniciar sesión.' });
+    return res.status(401).json({
+      error: 'Necesitás iniciar sesión.',
+    });
   }
-  res.json({ usuario: sesion.usuario });
+
+  res.json({
+    usuario: sesion.usuario,
+  });
 });
 
-
-
-
+/**
+ * Devuelve el token CSRF de la sesión.
+ */
 router.get('/csrf-token', (req, res) => {
   const sesion = obtenerSesion(req);
 
   if (!sesion) {
-    return res.status(401).json({ error: 'Necesitás iniciar sesión.' });
+    return res.status(401).json({
+      error: 'Necesitás iniciar sesión.',
+    });
   }
 
-  res.json({ token: sesion.csrfToken });
+  res.json({
+    token: sesion.csrfToken,
+  });
 });
 
 export default router;
