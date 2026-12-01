@@ -133,6 +133,41 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
 
     expect(bloqueos.length).toBeGreaterThanOrEqual(1);
   });
+ 
+  it('no debe bloquear logins exitosos en solicitudes independientes', async () => {
+    const autenticar = vi
+      .spyOn(usuarios, 'autenticar')
+      .mockResolvedValue({
+        id: 1,
+        username: 'mateo',
+        nombre: 'Mateo',
+        rol: 'admin',
+        password: 'hash-de-prueba',
+        creado_en: new Date(),
+      });
+
+    const query = `
+      mutation {
+        login(usuario: "mateo", contrasena: "correcta") {
+          id
+          usuario
+          rol
+        }
+      }
+    `;
+
+    for (let intento = 0; intento < 7; intento++) {
+      const respuesta = await request(app)
+        .post('/graphql')
+        .send({ query });
+
+      expect(respuesta.body.errors).toBeUndefined();
+      expect(respuesta.body.data.login.usuario).toBe('mateo');
+    }
+
+    // Los siete logins correctos deben llegar al servicio.
+    expect(autenticar).toHaveBeenCalledTimes(7);
+  });
 
 
 });
