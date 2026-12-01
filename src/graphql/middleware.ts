@@ -1,0 +1,55 @@
+
+import { ApolloServer } from '@apollo/server';
+import { expressMiddleware } from '@apollo/server/express4';
+import type { RequestHandler } from 'express';
+
+import { typeDefs } from './schema';
+import { resolvers } from './resolvers';
+import { crearContexto, type ContextoGraphql } from './contexto';
+
+import {
+  introspeccionHabilitada,
+  formatearErrorGraphql,
+} from './seguridad';
+
+const apollo = new ApolloServer<ContextoGraphql>({
+  typeDefs,
+  resolvers,
+  introspection: introspeccionHabilitada(),
+  formatError: formatearErrorGraphql,
+});
+
+let middlewarePromise: Promise<RequestHandler> | undefined;
+
+export const middlewareGraphql: RequestHandler = (req, res, next) => {
+  // El TP Final utiliza únicamente POST /graphql.
+  // Rechazamos explícitamente cualquier otro método HTTP.
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+
+    res.status(405).json({
+      errors: [
+        {
+          message: 'Método no permitido. Utilizá POST /graphql.',
+          extensions: {
+            code: 'METHOD_NOT_ALLOWED',
+          },
+        },
+      ],
+    });
+
+    return;
+  }
+
+  middlewarePromise ??= apollo
+    .start()
+    .then(() =>
+      expressMiddleware(apollo, {
+        context: async ({ req, res }) => crearContexto(req, res),
+      })
+    );
+
+  void middlewarePromise
+    .then((middleware) => middleware(req, res, next))
+    .catch(next);
+};
