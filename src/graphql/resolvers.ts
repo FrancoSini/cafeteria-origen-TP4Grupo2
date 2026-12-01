@@ -1,6 +1,4 @@
 
-import { destruirSesion } from '../middleware/sesion';
-
 import type { ContextoGraphql } from './contexto';
 import { convertirUsuarioGraphql } from './adaptadores';
 
@@ -8,6 +6,8 @@ import {
   iniciarSesionGraphql,
   type ArgumentosLogin,
 } from './autenticacion';
+
+import { cerrarSesionGraphql } from './cierre-sesion';
 
 export const resolvers = {
   Query: {
@@ -35,11 +35,6 @@ export const resolvers = {
       _parent: unknown,
       _args: Record<string, never>,
       contexto: ContextoGraphql
-    ) => {
-      // Reutilizamos el cierre de sesión del TP4.
-      destruirSesion(contexto.req);
-
-      return true;
-    },
+    ) => cerrarSesionGraphql(contexto),
   },
 };
