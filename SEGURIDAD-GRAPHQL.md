@@ -253,3 +253,27 @@ Como grupo, nos queda completar las demás vulnerabilidades con sus correcciones
 - Los archivos temporales utilizados fueron eliminados.
 - No se modificó la base de datos durante estas demostraciones.
 - Las pruebas con producción simulada no reemplazan la revisión del despliegue definitivo.
+
+
+### Verificación adicional — Sandbox y Playground
+
+Se realizó una prueba manual sobre la aplicación local con
+`NODE_ENV=production`.
+
+Se envió una solicitud GET a `/graphql` indicando
+`Accept: text/html`.
+
+Resultados:
+
+- HTTP: 405 Method Not Allowed.
+- Content-Type: application/json; charset=utf-8.
+- Cabecera Allow: POST.
+- La respuesta no contenía Apollo Sandbox ni GraphQL Playground.
+- El servidor devolvió un error METHOD_NOT_ALLOWED.
+
+Esta prueba confirma que GET /graphql no ofrece una interfaz HTML
+de exploración en la configuración de producción simulada.
+
+La verificación del despliegue definitivo queda pendiente de
+la integración grupal.
+
