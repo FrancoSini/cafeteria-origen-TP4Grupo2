@@ -45,7 +45,71 @@ describe('Mutation.logout - Cierre de sesión GraphQL', () => {
     expect(respuesta.body.errors).toBeUndefined();
     expect(respuesta.body.data.logout).toBe(true);
 
-    // El cierre de sesión debe invalidarla en el servidor.
+    // La sesión debe eliminarse del servidor.
+    expect(sesiones.has(sid)).toBe(false);
+  });
+
+  it('debe devolver null en Query.yo despues del logout', async () => {
+    const sid = 'sesion-logout-yo';
+    const csrfToken = 'token-prueba';
+
+    sesiones.set(sid, {
+      usuario: {
+        id: 1,
+        username: 'mateo',
+        nombre: 'Mateo',
+        rol: 'admin',
+      },
+      creadaEn: Date.now(),
+      expiraEn: Date.now() + 60_000,
+      csrfToken,
+    });
+
+    // 1. Verificamos que la sesión esté activa.
+    const antes = await request(app)
+      .post('/graphql')
+      .set('Cookie', [
+        `sid=${sid}`,
+        `csrf=${csrfToken}`,
+      ])
+      .set('x-csrf-token', csrfToken)
+      .send({
+        query: '{ yo { id usuario rol } }',
+      });
+
+    expect(antes.status).toBe(200);
+    expect(antes.body.errors).toBeUndefined();
+    expect(antes.body.data.yo.usuario).toBe('mateo');
+
+    // 2. Cerramos la sesión mediante GraphQL.
+    const logout = await request(app)
+      .post('/graphql')
+      .set('Cookie', [
+        `sid=${sid}`,
+        `csrf=${csrfToken}`,
+      ])
+      .set('x-csrf-token', csrfToken)
+      .send({
+        query: 'mutation { logout }',
+      });
+
+    expect(logout.status).toBe(200);
+    expect(logout.body.errors).toBeUndefined();
+    expect(logout.body.data.logout).toBe(true);
+
+    // 3. Intentamos utilizar la cookie anterior.
+    const despues = await request(app)
+      .post('/graphql')
+      .set('Cookie', `sid=${sid}`)
+      .send({
+        query: '{ yo { id usuario rol } }',
+      });
+
+    expect(despues.status).toBe(200);
+    expect(despues.body.errors).toBeUndefined();
+    expect(despues.body.data.yo).toBeNull();
+
+    // Confirmamos que la sesión fue eliminada.
     expect(sesiones.has(sid)).toBe(false);
   });
 });
