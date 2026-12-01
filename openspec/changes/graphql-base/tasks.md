@@ -59,7 +59,7 @@
 - [ ] 6.8 Implementar logout mediante la infraestructura existente; verificar el verde y registrar commit.
 - [ ] 6.9 Refactorizar los resolvers de autenticación manteniendo sus pruebas verdes; verificar y registrar commit de refactor.
 - [ ] 6.10 Escribir tests que ejecuten varios aliases o solicitudes sucesivas de login hasta alcanzar el límite existente y comprobar TOO_MANY_REQUESTS en GraphQL.
-- [ ] 6.11 Verificar que REST y GraphQL comparten el mismo control de intentos y que GraphQL no crea una sesión independiente ni acepta credenciales incorrectas.
+- [x] 6.11 Verificar que REST y GraphQL comparten el mismo control de intentos y que GraphQL no crea una sesión independiente ni acepta credenciales incorrectas.
 - [ ] 6.12 Escribir tests de logout con CSRF válido e inválido, eliminación de las cookies sid y csrf y reutilización de la cookie de sesión anterior.
 
 ## 7. Autorización y CSRF — CA-9 y CA-10
@@ -97,8 +97,8 @@
 
 - [ ] 10.1 Verificar mediante tests que GET /api/salud conserva el comportamiento del TP4.
 - [ ] 10.2 Verificar mediante tests que POST /api/admin/imagenes conserva sus controles de acceso y funcionamiento.
-- [ ] 10.3 Ejecutar las pruebas funcionales heredadas y comprobar que GraphQL no rompe las rutas REST que todavía no fueron migradas.
-- [ ] 10.4 Ejecutar las pruebas de seguridad heredadas y el checklist de controles críticos; registrar los resultados.
+- [x] 10.3 Ejecutar las pruebas funcionales heredadas y comprobar que GraphQL no rompe las rutas REST que todavía no fueron migradas.
+- [x] 10.4 Ejecutar las pruebas de seguridad heredadas y el checklist de controles críticos; registrar los resultados.
 - [ ] 10.5 Ejecutar generación de tipos, typecheck, las pruebas nuevas de Vitest y las pruebas de regresión heredadas; registrar resultados y corregir cualquier fallo.
 - [ ] 10.6 Revisar el historial Git, los criterios de aceptación, las tareas completadas y la evidencia de TDD; verificar que todos los commits son locales y corresponden a cambios reales.
 - [ ] 10.7 Ejecutar una regresión integral de Vitest y Supertest que comprueba sesión, CSRF, autorización, batching rechazado, login limitado y aislamiento de DataLoader.
@@ -109,3 +109,14 @@
 - Registrar la evidencia del agente de IA y la revisión grupal conforme a la consigna.
 - Publicar y solicitar revisión mediante Pull Request cuando el equipo autorice trabajar con el repositorio remoto.
 - Archivar el cambio OpenSpec únicamente después de cumplir los requisitos de revisión y cierre.
+
+### Evidencia de regresión — 01/12/2026
+
+- GraphQL: 22/22 tests aprobados con Vitest.
+- REST funcional: 28/28 tests aprobados dentro de Docker.
+- Seguridad REST: 29/29 tests aprobados dentro de Docker.
+- TypeScript: `npm run typecheck` sin errores.
+- Checklist: 37/37 controles críticos cubiertos.
+- Controles recomendados pendientes: CSRF-03, AUTH-13 y CFG-05.
+- Límite compartido REST/GraphQL: test CA-16.4 aprobado.
+- Rama local: `feature/graphql-base`.
