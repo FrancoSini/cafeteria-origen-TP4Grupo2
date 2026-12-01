@@ -1,7 +1,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-
+import { reiniciarLimiteLoginParaTests } from '../../src/graphql/limite-login';
 import app from '../../src/app';
 import * as usuarios from '../../src/services/usuarios.service';
 import { sesiones } from '../../src/middleware/sesion';
@@ -10,6 +10,7 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     sesiones.clear();
+    reiniciarLimiteLoginParaTests();
   });
 
   it('debe limitar intentos fallidos repetidos de login GraphQL', async () => {
@@ -51,4 +52,46 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
 
     expect(bloqueadoPorHttp || bloqueadoPorGraphql).toBe(true);
   });
+
+
+  it('no debe ejecutar los alias restantes tras un login fallido', async () => {
+    const autenticar = vi
+      .spyOn(usuarios, 'autenticar')
+      .mockResolvedValue(null);
+
+    const alias = Array.from(
+      { length: 7 },
+      (_, indice) => `
+        intento${indice + 1}: login(
+          usuario: "alias_${indice + 1}",
+          contrasena: "incorrecta"
+        ) {
+          id
+        }
+      `
+    ).join('\n');
+
+    const respuesta = await request(app)
+      .post('/graphql')
+      .send({
+        query: `mutation { ${alias} }`,
+      });
+
+    expect(respuesta.status).toBe(200);
+
+    // login devuelve Usuario!, por lo que el primer error
+    // propaga null a la raíz y detiene los alias restantes.
+    expect(autenticar).toHaveBeenCalledTimes(1);
+
+    expect(respuesta.body.data).toBeNull();
+
+    expect(
+      respuesta.body.errors?.some(
+        (error: { extensions?: { code?: string } }) =>
+          error.extensions?.code === 'UNAUTHENTICATED'
+      )
+    ).toBe(true);
+  });
+
+
 });

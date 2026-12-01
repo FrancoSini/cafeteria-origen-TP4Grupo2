@@ -36,3 +36,11 @@ export function verificarLimiteLogin(ip: string): void {
 
   registro.cantidad++;
 }
+
+export function reiniciarLimiteLoginParaTests(): void {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error('El reinicio del limitador solo está permitido en tests.');
+  }
+
+  intentosLogin.clear();
+}
