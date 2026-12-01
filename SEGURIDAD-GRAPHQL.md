@@ -189,3 +189,67 @@ El trabajo realizado nos permitió comprobar que la seguridad de GraphQL no depe
 También debemos controlar qué información exponemos, cómo respondemos ante errores y qué funcionalidades dejamos disponibles en producción.
 
 Como grupo, nos queda completar las demás vulnerabilidades con sus correcciones, pruebas y reflexiones, y ejecutar nuevamente las verificaciones después de integrar todos los módulos.
+
+
+
+---
+
+## Evidencias manuales — 01/12/2026
+
+### Vulnerabilidad 25 — Introspección abierta en producción
+
+**Responsable:** Mateo.
+
+**Prueba en desarrollo:**
+- Entorno: Docker local, NODE_ENV=development.
+- Endpoint: POST http://localhost:8080/graphql.
+- Consulta: `query ConsultarEsquema { __schema { queryType { name } } }`
+- Resultado: HTTP 200.
+- Respuesta: `{"data":{"__schema":{"queryType":{"name":"Query"}}}}`
+
+**Prueba en producción simulada:**
+- Entorno: proceso local de Node.js con NODE_ENV=production.
+- Se ejecutó la misma consulta mediante Supertest.
+- Resultado: HTTP 400.
+- Código: GRAPHQL_VALIDATION_FAILED.
+- Mensaje: "Consulta GraphQL no válida."
+- No se devolvieron datos del esquema.
+
+**Corrección:** configuración `introspection: false` en producción mediante la función `introspeccionHabilitada()`.
+
+**Tests:** `tests/graphql/seguridad-introspeccion.test.ts`, 2 pruebas aprobadas.
+
+**Pendiente:** comprobar que Sandbox o Playground no esté disponible en producción.
+
+### Vulnerabilidad 31 — Sugerencias que filtran el esquema
+
+**Responsable:** Mateo.
+
+**Prueba en desarrollo:**
+- Entorno: Docker local, NODE_ENV=development.
+- Endpoint: POST http://localhost:8080/graphql.
+- Consulta: `query ConsultarCampoInexistente { yoo }`
+- Resultado: HTTP 400.
+- El servidor respondió con una sugerencia: `Did you mean "yo"?`
+- La respuesta incluyó un stacktrace de depuración.
+
+**Prueba en producción simulada:**
+- Entorno: proceso local de Node.js con NODE_ENV=production.
+- Se ejecutó la misma consulta mediante Supertest.
+- Resultado: HTTP 400.
+- Código: GRAPHQL_VALIDATION_FAILED.
+- Mensaje: "Consulta GraphQL no válida."
+- No aparecieron sugerencias ni stacktrace.
+
+**Corrección:** `formatearErrorGraphql()` reemplaza los mensajes de validación por uno genérico en producción.
+
+**Tests:** `tests/graphql/seguridad-esquema.test.ts`, 2 pruebas aprobadas.
+
+### Verificación general
+
+- Suite GraphQL: 26 de 26 tests aprobados.
+- TypeScript: sin errores.
+- Las demostraciones se realizaron sobre la aplicación local.
+- Los archivos temporales utilizados fueron eliminados.
+- No se modificó la base de datos durante estas demostraciones.
+- Las pruebas con producción simulada no reemplazan la revisión del despliegue definitivo.
