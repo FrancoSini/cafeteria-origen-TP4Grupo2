@@ -1,24 +1,10 @@
 
-export const typeDefs = `#graphql
-  enum Rol {
-    ADMIN
-    BARISTA
-    MOZO
-    CLIENTE
-  }
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-  type Usuario {
-    id: ID!
-    usuario: String!
-    rol: Rol!
-  }
-
-  type Query {
-    yo: Usuario
-  }
-
-  type Mutation {
-    login(usuario: String!, contrasena: String!): Usuario!
-    logout: Boolean!
-  }
-`;
+// Fuente única del contrato GraphQL.
+// Apollo y GraphQL Code Generator utilizan schema.graphql.
+export const typeDefs = readFileSync(
+  join(__dirname, 'schema.graphql'),
+  'utf8'
+);
