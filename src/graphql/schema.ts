@@ -19,5 +19,6 @@ export const typeDefs = `#graphql
 
   type Mutation {
     login(usuario: String!, contrasena: String!): Usuario!
+    logout: Boolean!
   }
 `;
