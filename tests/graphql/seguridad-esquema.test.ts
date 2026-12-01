@@ -1,12 +1,5 @@
 
-import {
-  describe,
-  it,
-  expect,
-  vi,
-  afterEach,
-} from 'vitest';
-
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
 describe('Vulnerabilidad 31 - Sugerencias del esquema GraphQL', () => {
@@ -23,6 +16,7 @@ describe('Vulnerabilidad 31 - Sugerencias del esquema GraphQL', () => {
     // Importamos la aplicación después de establecer NODE_ENV.
     const { default: app } = await import('../../src/app');
 
+    // Enviamos una consulta con un campo inexistente.
     const respuesta = await request(app)
       .post('/graphql')
       .set('Content-Type', 'application/json')
@@ -34,14 +28,23 @@ describe('Vulnerabilidad 31 - Sugerencias del esquema GraphQL', () => {
         `,
       });
 
-    // La consulta tiene un campo inexistente.
+    // La consulta inválida debe ser rechazada.
     expect(respuesta.status).toBe(400);
-
+    expect(respuesta.body.data).toBeUndefined();
     expect(respuesta.body.errors).toBeDefined();
 
-    // En producción no se deben revelar sugerencias.
+    // En producción se devuelve un mensaje genérico.
     const mensaje = respuesta.body.errors[0].message;
 
+    expect(mensaje).toBe('Consulta GraphQL no válida.');
+
+    // No debe revelar sugerencias ni nombres de campos válidos.
     expect(mensaje).not.toMatch(/Did you mean/i);
+    expect(mensaje).not.toContain('yo');
+
+    // Se conserva el código de error de validación.
+    expect(respuesta.body.errors[0].extensions?.code).toBe(
+      'GRAPHQL_VALIDATION_FAILED'
+    );
   });
 });
