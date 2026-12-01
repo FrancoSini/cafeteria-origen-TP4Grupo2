@@ -2,49 +2,71 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
+const consultaInvalida = `
+  query ConsultarCampoInexistente {
+    yoo
+  }
+`;
+
 describe('Vulnerabilidad 31 - Sugerencias del esquema GraphQL', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
   });
 
-  it('no debe revelar nombres de campos en producción', async () => {
-    // Simulamos el entorno de producción.
-    vi.stubEnv('NODE_ENV', 'production');
+  it('muestra sugerencias del esquema en desarrollo', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
     vi.resetModules();
 
-    // Importamos la aplicación después de establecer NODE_ENV.
     const { default: app } = await import('../../src/app');
 
-    // Enviamos una consulta con un campo inexistente.
     const respuesta = await request(app)
       .post('/graphql')
       .set('Content-Type', 'application/json')
       .send({
-        query: `
-          query {
-            yoo
-          }
-        `,
+        query: consultaInvalida,
       });
 
-    // La consulta inválida debe ser rechazada.
     expect(respuesta.status).toBe(400);
     expect(respuesta.body.data).toBeUndefined();
-    expect(respuesta.body.errors).toBeDefined();
 
-    // En producción se devuelve un mensaje genérico.
-    const mensaje = respuesta.body.errors[0].message;
+    const error = respuesta.body.errors[0];
 
-    expect(mensaje).toBe('Consulta GraphQL no válida.');
-
-    // No debe revelar sugerencias ni nombres de campos válidos.
-    expect(mensaje).not.toMatch(/Did you mean/i);
-    expect(mensaje).not.toContain('yo');
-
-    // Se conserva el código de error de validación.
-    expect(respuesta.body.errors[0].extensions?.code).toBe(
+    expect(error.extensions?.code).toBe(
       'GRAPHQL_VALIDATION_FAILED'
     );
+
+    expect(error.message).toMatch(/Did you mean/i);
+    expect(error.message).toContain('yo');
+  });
+
+  it('oculta sugerencias del esquema en producción', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+
+    const { default: app } = await import('../../src/app');
+
+    const respuesta = await request(app)
+      .post('/graphql')
+      .set('Content-Type', 'application/json')
+      .send({
+        query: consultaInvalida,
+      });
+
+    expect(respuesta.status).toBe(400);
+    expect(respuesta.body.data).toBeUndefined();
+
+    const error = respuesta.body.errors[0];
+
+    expect(error.extensions?.code).toBe(
+      'GRAPHQL_VALIDATION_FAILED'
+    );
+
+    expect(error.message).toBe(
+      'Consulta GraphQL no válida.'
+    );
+
+    expect(error.message).not.toMatch(/Did you mean/i);
+    expect(error.message).not.toContain('yo');
   });
 });
