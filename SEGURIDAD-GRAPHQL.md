@@ -276,4 +276,3 @@ de exploración en la configuración de producción simulada.
 
 La verificación del despliegue definitivo queda pendiente de
 la integración grupal.
-
