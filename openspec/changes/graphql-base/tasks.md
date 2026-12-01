@@ -13,7 +13,7 @@
 - [ ] 2.1 Incorporar las dependencias compatibles de Apollo Server 4, GraphQL 16 y su integración con Express 4; verificar la instalación y las versiones.
 - [ ] 2.2 Preparar Vitest y Supertest para las pruebas GraphQL nuevas sin eliminar ni convertir los tests heredados; verificar que puede ejecutarse un test unitario sin Docker.
 - [ ] 2.3 Crear la estructura inicial de `src/graphql/`; verificar que los módulos se pueden importar y compilar.
-- [ ] 2.4 Registrar y verificar la generación de tipos mediante GraphQL Code Generator; ejecutar el comando de generación y comprobar TypeScript.
+- [x] 2.4 Registrar y verificar la generación de tipos mediante GraphQL Code Generator; ejecutar el comando de generación y comprobar TypeScript.
 
 ## 3. Endpoint GraphQL — CA-1, CA-2 y CA-4
 
@@ -33,7 +33,7 @@
 - [ ] 4.1 Incorporar el SDL compartido aprobado, con tipos, enumeraciones y operaciones; verificar su construcción mediante un test de esquema.
 - [ ] 4.2 Incorporar un test para referencias a tipos inexistentes; verificar que el esquema inválido impide una inicialización funcional.
 - [ ] 4.3 Ajustar la inicialización para rechazar contratos inválidos; verificar el test verde.
-- [ ] 4.4 Configurar y comprobar los tipos generados de resolvers; ejecutar generación de código y typecheck.
+- [x] 4.4 Configurar y comprobar los tipos generados de resolvers; ejecutar generación de código y typecheck.
 - [ ] 4.5 Registrar los commits de contrato, tests y refactor según los cambios efectivamente realizados.
 
 ## 5. Contexto y aislamiento de sesiones — CA-6, CA-8 y CA-11
@@ -120,3 +120,11 @@
 - Controles recomendados pendientes: CSRF-03, AUTH-13 y CFG-05.
 - Límite compartido REST/GraphQL: test CA-16.4 aprobado.
 - Rama local: `feature/graphql-base`.
+
+### Evidencia de generación de tipos — 01/12/2026
+
+- Apollo Server: 4.13.0.
+- GraphQL: 16.15.0.
+- `npm run codegen`: correcto, generación completada.
+- `npm run typecheck`: correcto, sin errores TypeScript.
+- Tareas verificadas: 2.4 y 4.4.
