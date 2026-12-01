@@ -214,7 +214,6 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
 
     expect(autenticar).toHaveBeenCalledTimes(6);
   });
-
   it('debe limitar las autenticaciones fallidas simultaneas', async () => {
     let liberarAutenticacion!: () => void;
 
@@ -222,17 +221,11 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
       liberarAutenticacion = resolve;
     });
 
-    let llamadasIniciadas = 0;
-
     const autenticar = vi
       .spyOn(usuarios, 'autenticar')
       .mockImplementation(async () => {
-        llamadasIniciadas++;
-
-        // La autenticacion queda pendiente hasta que
-        // el test libere todas las operaciones.
+        // La consulta queda pendiente hasta que el test la libere.
         await espera;
-
         return null;
       });
 
@@ -244,49 +237,53 @@ describe('Seguridad - Fuerza bruta en Mutation.login', () => {
       }
     `;
 
-    // Creamos siete solicitudes independientes.
-    const solicitudes = Array.from(
-      { length: 7 },
-      () => request(app).post('/graphql').send({ query })
+    type Respuesta = Awaited<ReturnType<ReturnType<typeof request>['post']>>;
+
+    const respuestasRecibidas: Respuesta[] = [];
+
+    const solicitudes = Array.from({ length: 7 }, () =>
+      request(app)
+        .post('/graphql')
+        .send({ query })
+        .then((respuesta) => {
+          respuestasRecibidas.push(respuesta);
+          return respuesta;
+        })
     );
 
-    // Promise.all inicia las siete peticiones.
-    const respuestasPendientes = Promise.all(solicitudes);
-
-    try {
-      // Damos oportunidad a las peticiones de llegar
-      // al servicio antes de liberar la autenticacion.
-      // Si el limitador ya bloquea en la entrada, es
-      // correcto que no lleguen las siete llamadas.
-      await vi.waitFor(
-        () => {
-          expect(llamadasIniciadas).toBe(7);
-        },
-        {
-          timeout: 1000,
-          interval: 10,
-        }
-      ).catch(() => {
-        // Puede haber menos llamadas si el limite
-        // se aplica antes de autenticar.
-      });
-    } finally {
-      // Liberamos siempre las autenticaciones pendientes.
-      liberarAutenticacion();
-    }
-
-    const respuestas = await respuestasPendientes;
-
-    // No deben verificarse mas de cinco credenciales.
-    expect(autenticar).toHaveBeenCalledTimes(5);
-
-    const bloqueos = respuestas.filter((respuesta) =>
+    const estaBloqueada = (respuesta: Respuesta): boolean =>
       respuesta.body.errors?.some(
         (error: { extensions?: { code?: string } }) =>
           error.extensions?.code === 'TOO_MANY_REQUESTS'
-      )
-    );
+      ) ?? false;
 
-    expect(bloqueos.length).toBeGreaterThanOrEqual(2);
+    try {
+      // Mientras cinco autenticaciones siguen pendientes,
+      // otras dos solicitudes deben recibir el bloqueo.
+      await vi.waitFor(
+        () => {
+          expect(autenticar).toHaveBeenCalledTimes(5);
+
+          const bloqueadas = respuestasRecibidas.filter(estaBloqueada);
+          expect(bloqueadas).toHaveLength(2);
+        },
+        {
+          timeout: 2000,
+          interval: 10,
+        }
+      );
+    } finally {
+      // Liberamos siempre las autenticaciones pendientes.
+      liberarAutenticacion();
+
+      // Evitamos dejar solicitudes sin finalizar.
+      await Promise.all(solicitudes);
+    }
+
+    const bloqueadas = respuestasRecibidas.filter(estaBloqueada);
+
+    expect(autenticar).toHaveBeenCalledTimes(5);
+    expect(bloqueadas).toHaveLength(2);
   });
+
 });
