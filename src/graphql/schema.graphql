@@ -39,6 +39,7 @@ input FiltroProductoInput {
 type Query {
   yo: Usuario
   productos(filtro: FiltroProductoInput): [Producto!]!
+  producto(id: ID!): Producto
 }
 
 type Mutation {
