@@ -2,9 +2,10 @@
 import type { ContextoGraphql } from './contexto';
 import type { Resolvers } from './generated/graphql';
 
-import { convertirUsuarioGraphql } from './adaptadores';
+import { convertirUsuarioGraphql, convertirProductoGraphql } from './adaptadores';
 import { iniciarSesionGraphql } from './autenticacion';
 import { cerrarSesionGraphql } from './cierre-sesion';
+import * as catalogo from '../services/catalogo.service';
 
 export const resolvers = {
   Query: {
@@ -14,6 +15,17 @@ export const resolvers = {
       }
 
       return convertirUsuarioGraphql(contexto.usuario);
+    },
+
+    productos: async (_parent, { filtro }) => {
+      const productos = await catalogo.listar({
+        tipo: filtro?.tipo?.toLowerCase(),
+        variedad: filtro?.origen,
+        q: filtro?.texto,
+        precioMaximo: filtro?.precioMaximo,
+      });
+
+      return productos.map(convertirProductoGraphql);
     },
   },
 

@@ -6,14 +6,39 @@ enum Rol {
   CLIENTE
 }
 
+enum TipoProducto {
+  ESPRESSO
+  FILTRADO
+  PASTELERIA
+}
+
 type Usuario {
   id: ID!
   usuario: String!
   rol: Rol!
 }
 
+type Producto {
+  id: ID!
+  nombre: String!
+  tipo: TipoProducto!
+  variedad: String
+  tamano: String
+  gramos: Float
+  precio: Float!
+  descripcion: String!
+}
+
+input FiltroProductoInput {
+  tipo: TipoProducto
+  origen: String
+  texto: String
+  precioMaximo: Float
+}
+
 type Query {
   yo: Usuario
+  productos(filtro: FiltroProductoInput): [Producto!]!
 }
 
 type Mutation {

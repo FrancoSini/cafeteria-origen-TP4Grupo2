@@ -1,6 +1,11 @@
 
-import type { UsuarioSesion } from '../tipos';
-import type { Rol, Usuario } from './generated/graphql';
+import type { UsuarioSesion, ProductoConPrecio } from '../tipos';
+import type {
+  Rol,
+  Usuario,
+  TipoProducto,
+  Producto,
+} from './generated/graphql';
 
 function convertirRolGraphql(rolSesion: string): Rol {
   const rol = rolSesion.toUpperCase();
@@ -19,6 +24,21 @@ function convertirRolGraphql(rolSesion: string): Rol {
   }
 }
 
+function convertirTipoProductoGraphql(tipo: string): TipoProducto {
+  const valor = tipo.toUpperCase();
+
+  switch (valor) {
+    case 'ESPRESSO':
+      return 'ESPRESSO';
+    case 'FILTRADO':
+      return 'FILTRADO';
+    case 'PASTELERIA':
+      return 'PASTELERIA';
+    default:
+      throw new Error('Tipo de producto no reconocido');
+  }
+}
+
 export function convertirUsuarioGraphql(
   usuario: UsuarioSesion
 ): Usuario {
@@ -26,5 +46,20 @@ export function convertirUsuarioGraphql(
     id: String(usuario.id),
     usuario: usuario.username,
     rol: convertirRolGraphql(usuario.rol),
+  };
+}
+
+export function convertirProductoGraphql(
+  producto: ProductoConPrecio
+): Producto {
+  return {
+    id: String(producto.id),
+    nombre: producto.nombre,
+    tipo: convertirTipoProductoGraphql(producto.tipo),
+    variedad: producto.variedad,
+    tamano: producto.tamano,
+    gramos: producto.gramos,
+    precio: producto.precio,
+    descripcion: producto.descripcion,
   };
 }

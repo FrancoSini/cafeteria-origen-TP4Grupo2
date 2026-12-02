@@ -12,6 +12,13 @@ export type Scalars = {
   Float: { input: number; output: number; }
 };
 
+export type FiltroProductoInput = {
+  origen?: InputMaybe<Scalars['String']['input']>;
+  precioMaximo?: InputMaybe<Scalars['Float']['input']>;
+  texto?: InputMaybe<Scalars['String']['input']>;
+  tipo?: InputMaybe<TipoProducto>;
+};
+
 export type Mutation = {
   __typename?: 'Mutation';
   login: Usuario;
@@ -24,9 +31,27 @@ export type MutationLoginArgs = {
   usuario: Scalars['String']['input'];
 };
 
+export type Producto = {
+  __typename?: 'Producto';
+  descripcion: Scalars['String']['output'];
+  gramos?: Maybe<Scalars['Float']['output']>;
+  id: Scalars['ID']['output'];
+  nombre: Scalars['String']['output'];
+  precio: Scalars['Float']['output'];
+  tamano?: Maybe<Scalars['String']['output']>;
+  tipo: TipoProducto;
+  variedad?: Maybe<Scalars['String']['output']>;
+};
+
 export type Query = {
   __typename?: 'Query';
+  productos: Array<Producto>;
   yo?: Maybe<Usuario>;
+};
+
+
+export type QueryProductosArgs = {
+  filtro?: InputMaybe<FiltroProductoInput>;
 };
 
 export type Rol =
@@ -34,6 +59,11 @@ export type Rol =
   | 'BARISTA'
   | 'CLIENTE'
   | 'MOZO';
+
+export type TipoProducto =
+  | 'ESPRESSO'
+  | 'FILTRADO'
+  | 'PASTELERIA';
 
 export type Usuario = {
   __typename?: 'Usuario';
@@ -117,19 +147,26 @@ export type DirectiveResolverFn<TResult = Record<PropertyKey, never>, TParent = 
 /** Mapping between all available schema types and the resolvers types */
 export type ResolversTypes = ResolversObject<{
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
+  FiltroProductoInput: FiltroProductoInput;
+  Float: ResolverTypeWrapper<Scalars['Float']['output']>;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  Producto: ResolverTypeWrapper<Producto>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   Rol: Rol;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
+  TipoProducto: TipoProducto;
   Usuario: ResolverTypeWrapper<Usuario>;
 }>;
 
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = ResolversObject<{
   Boolean: Scalars['Boolean']['output'];
+  FiltroProductoInput: FiltroProductoInput;
+  Float: Scalars['Float']['output'];
   ID: Scalars['ID']['output'];
   Mutation: Record<PropertyKey, never>;
+  Producto: Producto;
   Query: Record<PropertyKey, never>;
   String: Scalars['String']['output'];
   Usuario: Usuario;
@@ -140,7 +177,19 @@ export type MutationResolvers<ContextType = ContextoGraphql, ParentType extends 
   logout?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
+export type ProductoResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['Producto'] = ResolversParentTypes['Producto']> = ResolversObject<{
+  descripcion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  gramos?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  precio?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  tamano?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  tipo?: Resolver<ResolversTypes['TipoProducto'], ParentType, ContextType>;
+  variedad?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type QueryResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = ResolversObject<{
+  productos?: Resolver<Array<ResolversTypes['Producto']>, ParentType, ContextType, Partial<QueryProductosArgs>>;
   yo?: Resolver<Maybe<ResolversTypes['Usuario']>, ParentType, ContextType>;
 }>;
 
@@ -152,6 +201,7 @@ export type UsuarioResolvers<ContextType = ContextoGraphql, ParentType extends R
 
 export type Resolvers<ContextType = ContextoGraphql> = ResolversObject<{
   Mutation?: MutationResolvers<ContextType>;
+  Producto?: ProductoResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   Usuario?: UsuarioResolvers<ContextType>;
 }>;
