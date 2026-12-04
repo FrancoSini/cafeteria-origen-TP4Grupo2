@@ -76,6 +76,7 @@ export function exigirAdmin(contexto: ContextoGraphql): {
     rol: 'admin',
   };
 }
+
 export async function listarResenas(args: ListarResenasArgs = {}) {
   const limit = Math.min(Math.max(Number(args.limit ?? 20), 1), 100);
   const offset = Math.max(Number(args.offset ?? 0), 0);
@@ -188,3 +189,95 @@ export async function crearResenaService(
       : new Date().toISOString(),
   };
 }
+
+export async function listarUsuariosService(
+  args: ListarUsuariosArgs = {},
+  contexto: ContextoGraphql
+) {
+  exigirAdmin(contexto);
+
+  const params: unknown[] = [];
+  let whereSql = '';
+
+  if (args.rol) {
+    params.push(aRolDb(args.rol));
+    whereSql = 'WHERE LOWER(rol) = $1';
+  }
+
+  const { rows } = await db.query(
+    `SELECT id, username, rol
+     FROM usuarios
+     ${whereSql}
+     ORDER BY id ASC`,
+    params
+  );
+
+  return rows.map((usuario) => ({
+    id: String(usuario.id),
+    usuario: String(usuario.username),
+    rol: aRolGraphql(usuario.rol),
+  }));
+}
+
+export async function cambiarRolService(
+  input: CambiarRolInput,
+  contexto: ContextoGraphql
+) {
+  exigirAdmin(contexto);
+
+  const usuarioIdNum = Number(input.usuarioId);
+  if (!Number.isInteger(usuarioIdNum) || usuarioIdNum <= 0) {
+    throw new GraphQLError('El ID de usuario no es válido', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+
+  const rolDestinoGraphql = aRolGraphql(input.nuevoRol);
+  const rolDestinoDb = aRolDb(rolDestinoGraphql);
+
+  const actualRes = await db.query(
+    'SELECT id, username, rol FROM usuarios WHERE id = $1',
+    [usuarioIdNum]
+  );
+
+  if (actualRes.rows.length === 0) {
+    throw new GraphQLError('El usuario no existe', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+
+  const actual = actualRes.rows[0];
+  const rolActualDb = String(actual.rol ?? '').toLowerCase();
+
+  if (rolActualDb === 'admin' && rolDestinoDb !== 'admin') {
+    const adminsRes = await db.query(
+      "SELECT COUNT(*)::int AS total FROM usuarios WHERE LOWER(rol) = 'admin'"
+    );
+    const totalAdmins = Number(adminsRes.rows[0]?.total ?? 0);
+
+    if (totalAdmins <= 1) {
+      throw new GraphQLError(
+        'No se puede quitar el rol de administrador si es el único administrador del sistema',
+        {
+          extensions: { code: 'BAD_USER_INPUT' },
+        }
+      );
+    }
+  }
+
+  const actualizadoRes = await db.query(
+    `UPDATE usuarios
+     SET rol = $1
+     WHERE id = $2
+     RETURNING id, username, rol`,
+    [rolDestinoDb, usuarioIdNum]
+  );
+
+  const actualizado = actualizadoRes.rows[0];
+  return {
+    id: String(actualizado.id),
+    usuario: String(actualizado.username),
+    rol: aRolGraphql(actualizado.rol),
+  };
+}
+
