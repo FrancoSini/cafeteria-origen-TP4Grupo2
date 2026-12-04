@@ -56,7 +56,7 @@ describe('Reseñas y Administración - GraphQL', () => {
         },
       ]);
     });
-    
+
 
     it('crea una reseña válida con crearResena', async () => {
       const crearSpy = vi
@@ -129,6 +129,7 @@ describe('Reseñas y Administración - GraphQL', () => {
   });
 
 
+  
   describe('Administración: usuarios, cambiarRol, reportePorOrigen y probarConexion', () => {
     it('permite consultar usuarios y cambiarRol para un usuario ADMIN', async () => {
       vi.spyOn(resenasAdminService, 'listarUsuariosService').mockResolvedValue([
