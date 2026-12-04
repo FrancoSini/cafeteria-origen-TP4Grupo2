@@ -281,3 +281,71 @@ export async function cambiarRolService(
   };
 }
 
+export async function obtenerReportePorOrigen(
+  args: ReportePorOrigenArgs = {},
+  contexto: ContextoGraphql
+) {
+  exigirAdmin(contexto);
+
+  const params: unknown[] = [];
+  let whereSql = '';
+
+  if (args.origen && args.origen.trim() !== '') {
+    params.push(`%${args.origen.trim()}%`);
+    whereSql = `WHERE COALESCE(p.variedad, '') ILIKE $1`;
+  }
+
+  const resumenResenas = await db.query(
+    `SELECT
+       COUNT(*)::int AS total_resenas,
+       COALESCE(ROUND(AVG(calificacion)::numeric, 2)::float, 0) AS promedio_calificacion
+     FROM comentarios`
+  );
+
+  const totalResenas = Number(resumenResenas.rows[0]?.total_resenas ?? 0);
+  const promedioCalificacion = Number(
+    resumenResenas.rows[0]?.promedio_calificacion ?? 0
+  );
+
+  const { rows } = await db.query(
+    `SELECT
+       COALESCE(NULLIF(TRIM(p.variedad), ''), 'Sin origen') AS origen,
+       COUNT(p.id)::int AS total_productos
+     FROM productos p
+     ${whereSql}
+     GROUP BY COALESCE(NULLIF(TRIM(p.variedad), ''), 'Sin origen')
+     ORDER BY origen ASC`,
+    params
+  );
+
+  return rows.map((row) => ({
+    origen: String(row.origen),
+    totalResenas,
+    promedioCalificacion,
+    totalProductos: Number(row.total_productos ?? 0),
+  }));
+}
+
+export async function verificarConexion(contexto: ContextoGraphql) {
+  exigirAdmin(contexto);
+
+  const inicio = Date.now();
+  try {
+    await db.query('SELECT 1');
+    return {
+      ok: true,
+      servicio: 'postgresql',
+      mensaje: 'Conexión a la base de datos operativa',
+      latenciaMs: Date.now() - inicio,
+      verificadoEn: new Date().toISOString(),
+    };
+  } catch {
+    return {
+      ok: false,
+      servicio: 'postgresql',
+      mensaje: 'No se pudo verificar la conexión a la base de datos',
+      latenciaMs: Date.now() - inicio,
+      verificadoEn: new Date().toISOString(),
+    };
+  }
+}
