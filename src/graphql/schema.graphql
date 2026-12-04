@@ -46,3 +46,51 @@ type Mutation {
   login(usuario: String!, contrasena: String!): Usuario!
   logout: Boolean!
 }
+
+type Resena {
+  id: ID!
+  productoId: ID!
+  autorId: ID
+  autorUsuario: String
+  calificacion: Int!
+  comentario: String
+  creadaEn: String!
+}
+
+type ReporteOrigen {
+  origen: String!
+  totalResenas: Int!
+  promedioCalificacion: Float!
+  totalProductos: Int!
+}
+
+type EstadoConexion {
+  ok: Boolean!
+  servicio: String!
+  mensaje: String!
+  latenciaMs: Int
+  verificadoEn: String!
+}
+
+input CrearResenaInput {
+  productoId: ID!
+  calificacion: Int!
+  comentario: String
+}
+
+input CambiarRolInput {
+  usuarioId: ID!
+  nuevoRol: Rol!
+}
+
+extend type Query {
+  resenas(productoId: ID, origen: String, limit: Int, offset: Int): [Resena!]!
+  usuarios(rol: Rol): [Usuario!]!
+  reportePorOrigen(origen: String): [ReporteOrigen!]!
+  probarConexion: EstadoConexion!
+}
+
+extend type Mutation {
+  crearResena(input: CrearResenaInput!): Resena!
+  cambiarRol(input: CambiarRolInput!): Usuario!
+}

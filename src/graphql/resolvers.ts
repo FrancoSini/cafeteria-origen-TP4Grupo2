@@ -1,4 +1,3 @@
-
 import type { ContextoGraphql } from './contexto';
 import type { Resolvers } from './generated/graphql';
 
@@ -9,6 +8,7 @@ import {
 import { iniciarSesionGraphql } from './autenticacion';
 import { cerrarSesionGraphql } from './cierre-sesion';
 import * as catalogo from '../services/catalogo.service';
+import * as resenasAdminService from '../services/resenas-admin.service';
 
 export const resolvers = {
   Query: {
@@ -42,6 +42,18 @@ export const resolvers = {
 
       return convertirProductoGraphql(producto);
     },
+
+    resenas: async (_parent, args) =>
+      resenasAdminService.listarResenas(args),
+
+    usuarios: async (_parent, args, contexto) =>
+      resenasAdminService.listarUsuariosService(args, contexto),
+
+    reportePorOrigen: async (_parent, args, contexto) =>
+      resenasAdminService.obtenerReportePorOrigen(args, contexto),
+
+    probarConexion: async (_parent, _args, contexto) =>
+      resenasAdminService.verificarConexion(contexto),
   },
 
   Mutation: {
@@ -50,5 +62,11 @@ export const resolvers = {
 
     logout: (_parent, _args, contexto) =>
       cerrarSesionGraphql(contexto),
+
+    crearResena: async (_parent, { input }, contexto) =>
+      resenasAdminService.crearResenaService(input, contexto),
+
+    cambiarRol: async (_parent, { input }, contexto) =>
+      resenasAdminService.cambiarRolService(input, contexto),
   },
 } satisfies Resolvers<ContextoGraphql>;
