@@ -129,7 +129,7 @@ describe('Reseñas y Administración - GraphQL', () => {
   });
 
 
-  
+
   describe('Administración: usuarios, cambiarRol, reportePorOrigen y probarConexion', () => {
     it('permite consultar usuarios y cambiarRol para un usuario ADMIN', async () => {
       vi.spyOn(resenasAdminService, 'listarUsuariosService').mockResolvedValue([
@@ -248,6 +248,7 @@ describe('Reseñas y Administración - GraphQL', () => {
       expect(respuesta.body.errors.length).toBeGreaterThan(0);
     });
 
+    
     it('devuelve reportePorOrigen y probarConexion', async () => {
       vi.spyOn(resenasAdminService, 'obtenerReportePorOrigen').mockResolvedValue([
         {
