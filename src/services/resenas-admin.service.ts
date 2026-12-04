@@ -117,3 +117,74 @@ export async function listarResenas(args: ListarResenasArgs = {}) {
       : new Date().toISOString(),
   }));
 }
+
+export async function crearResenaService(
+  input: CrearResenaInput,
+  contexto: ContextoGraphql
+) {
+  const productoIdNum = Number(input.productoId);
+  if (!Number.isInteger(productoIdNum) || productoIdNum <= 0) {
+    throw new GraphQLError('El ID de producto no es válido', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+
+  if (
+    !Number.isInteger(input.calificacion) ||
+    input.calificacion < 1 ||
+    input.calificacion > 5
+  ) {
+    throw new GraphQLError('La calificación debe ser un número entero entre 1 y 5', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+
+  const textoLimpio = (input.comentario ?? '').trim();
+  if (textoLimpio.length > MAX_COMENTARIO_CARACTERES) {
+    throw new GraphQLError(
+      `El comentario no puede superar los ${MAX_COMENTARIO_CARACTERES} caracteres`,
+      {
+        extensions: { code: 'BAD_USER_INPUT' },
+      }
+    );
+  }
+
+  const productoExiste = await db.query(
+    'SELECT id FROM productos WHERE id = $1',
+    [productoIdNum]
+  );
+  if (productoExiste.rows.length === 0) {
+    throw new GraphQLError('El producto indicado no existe', {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+
+  const ctx = contexto as unknown as {
+    usuario?: {
+      usuario?: string;
+      username?: string;
+    } | null;
+  };
+
+  const autor = ctx?.usuario?.usuario ?? ctx?.usuario?.username ?? 'anonimo';
+
+  const { rows } = await db.query(
+    `INSERT INTO comentarios (autor, texto, calificacion)
+     VALUES ($1, $2, $3)
+     RETURNING id, autor, texto, calificacion, creado_en`,
+    [autor, textoLimpio.length > 0 ? textoLimpio : null, input.calificacion]
+  );
+
+  const creada = rows[0];
+  return {
+    id: String(creada.id),
+    productoId: String(productoIdNum),
+    autorId: null,
+    autorUsuario: creada.autor != null ? String(creada.autor) : autor,
+    calificacion: Number(creada.calificacion),
+    comentario: creada.texto != null ? String(creada.texto) : null,
+    creadaEn: creada.creado_en
+      ? new Date(String(creada.creado_en)).toISOString()
+      : new Date().toISOString(),
+  };
+}
