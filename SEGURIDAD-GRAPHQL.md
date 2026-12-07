@@ -109,13 +109,17 @@ La introspección simplifica el desarrollo, pero conviene restringirla cuando la
 
 **Responsable:** Franco.
 
-**Problema y riesgo:** pendiente.
+### Problema y riesgo:
+ Un usuario sin rol ADMIN (o sin ser el propio usuario consultado) podía acceder al campo Usuario.rol o invocar operaciones administrativas (usuarios, cambiarRol, reportePorOrigen, probarConexion), exponiendo roles internos y permitiendo escalada o alteración de privilegios.
 
-**Corrección:** pendiente.
+### Corrección implementada: 
+Se implementó exigirAdmin(contexto) en src/services/admin.service.ts para exigir sesión activa y rol ADMIN en las operaciones administrativas (además de bloquear quitar el rol al último administrador), y se agregó el resolver de campo Usuario.rol en src/graphql/resolvers.ts para permitir el acceso únicamente a administradores o al propio usuario.
 
-**Pruebas y evidencias:** pendiente.
+### Pruebas y evidencias: 
+Cubierto en tests/graphql/admin.test.ts mediante casos que verifican el rechazo de consultas y mutaciones administrativas sin rol ADMIN y la restricción de acceso al campo rol.
 
-**Reflexión:** pendiente de completar por el responsable del módulo.
+### Reflexión: 
+Separar la validación tanto en el servicio administrativo como en el resolver de campo evita que se filtre Usuario.rol incluso si se consulta dentro de otra query o entidad anidada.
 
 ---
 
@@ -162,14 +166,17 @@ Los mensajes de error también pueden divulgar información. Aprendimos a conser
 
 **Responsable:** Franco.
 
-**Problema y riesgo:** pendiente.
+### Problema y riesgo: 
+El endpoint /graphql no tenía un límite específico de tamaño de cuerpo JSON, lo que permitía enviar peticiones o campos extensos (por ejemplo, comentarios muy largos) con riesgo de consumo excesivo de memoria o denegación de servicio.
 
-**Corrección:** pendiente.
+### Corrección: 
+Se configuró express.json({ limit: '64kb' }) específicamente para /graphql en src/app.ts antes del handler de GraphQL para rechazar cargas superiores a 64 KB con estado HTTP 413, complementado con el límite de 500 caracteres en crearResenaService (src/services/resenas.service.ts).
 
-**Pruebas y evidencias:** pendiente.
+### Pruebas y evidencias: 
+Cubierto en tests/graphql/resenas.test.ts enviando una mutación con un payload mayor a 120 KB y comprobando que la petición es rechazada con código 413.
 
-**Reflexión:** pendiente de completar por el responsable del módulo.
-
+### Reflexión: 
+Acotar el tamaño del cuerpo a nivel de transporte en /graphql protege el servidor antes de ejecutar el parseo o la lógica del resolver.
 ---
 
 ## Verificaciones generales
