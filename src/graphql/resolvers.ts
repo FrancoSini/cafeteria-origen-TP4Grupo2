@@ -8,7 +8,8 @@ import {
 import { iniciarSesionGraphql } from './autenticacion';
 import { cerrarSesionGraphql } from './cierre-sesion';
 import * as catalogo from '../services/catalogo.service';
-import * as resenasAdminService from '../services/resenas-admin.service';
+import * as resenasService from '../services/resenas.service';
+import * as adminService from '../services/admin.service';
 
 export const resolvers = {
   Query: {
@@ -44,16 +45,16 @@ export const resolvers = {
     },
 
     resenas: async (_parent, args) =>
-      resenasAdminService.listarResenas(args),
+      resenasService.listarResenas(args),
 
     usuarios: async (_parent, args, contexto) =>
-      resenasAdminService.listarUsuariosService(args, contexto),
+      adminService.listarUsuariosService(args, contexto),
 
     reportePorOrigen: async (_parent, args, contexto) =>
-      resenasAdminService.obtenerReportePorOrigen(args, contexto),
+      adminService.obtenerReportePorOrigen(args, contexto),
 
     probarConexion: async (_parent, _args, contexto) =>
-      resenasAdminService.verificarConexion(contexto),
+      adminService.verificarConexion(contexto),
   },
 
   Mutation: {
@@ -64,9 +65,9 @@ export const resolvers = {
       cerrarSesionGraphql(contexto),
 
     crearResena: async (_parent, { input }, contexto) =>
-      resenasAdminService.crearResenaService(input, contexto),
+      resenasService.crearResenaService(input, contexto),
 
     cambiarRol: async (_parent, { input }, contexto) =>
-      resenasAdminService.cambiarRolService(input, contexto),
+      adminService.cambiarRolService(input, contexto),
   },
 } satisfies Resolvers<ContextoGraphql>;
