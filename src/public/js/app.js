@@ -389,45 +389,94 @@
 
   /* ---------------------------------------------------------------- pedidos */
 
-  function enviarPedido(evento) {
+function enviarPedido(evento) {
     evento.preventDefault();
 
     var feedback = $('#pedido-feedback');
     feedback.className = 'form-feedback';
     feedback.textContent = 'Enviando…';
 
-    postJSON('/pedidos', {
-      mesa: $('#pedido-mesa').value,
-      cliente: $('#pedido-cliente').value,
-      items: estado.carrito.map(function (item) {
-        return {
-          productoId: Number(item.id),
-          cantidad: item.cantidad,
-        };
-      }),
-    }).then(function (resp) {
-      if (!resp.ok) {
-        feedback.className = 'form-feedback is-error';
-        feedback.textContent =
-          'No pudimos enviar el pedido: ' +
-          (resp.data.error || 'error desconocido');
-        return;
-      }
-
-      feedback.className = 'form-feedback is-ok';
-      feedback.textContent =
-        '¡Pedido #' + resp.data.id + ' recibido! Total ' +
-        money(resp.data.total) +
-        '. Te atendemos en la mesa ' + resp.data.mesa + '.';
-
-      estado.carrito = [];
-      guardarCarrito();
-      renderCarrito();
-      $('#form-pedido').reset();
-    }).catch(function () {
+    if (!estado.carrito || estado.carrito.length === 0) {
       feedback.className = 'form-feedback is-error';
-      feedback.textContent = 'Error de conexión con el servidor.';
-    });
+      feedback.textContent = 'Agregá al menos un producto al pedido antes de enviarlo.';
+      return;
+    }
+
+    var mutation = `
+      mutation CrearPedido($input: NuevoPedidoInput!) {
+        crearPedido(input: $input) {
+          id
+          mesa
+          cliente
+          estado
+          total
+        }
+      }
+    `;
+
+    var variables = {
+      input: {
+        mesa: $('#pedido-mesa').value,
+        cliente: $('#pedido-cliente').value,
+        items: estado.carrito.map(function (item) {
+          return {
+            productoId: String(item.id),
+            cantidad: Number(item.cantidad),
+          };
+        }),
+      },
+    };
+
+    fetch('/graphql', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        query: mutation,
+        variables: variables,
+      }),
+    })
+      .then(function (res) {
+        return res.json().catch(function () {
+          return {};
+        }).then(function (data) {
+          return {
+            ok: res.ok && !data.errors && data.data && data.data.crearPedido,
+            data: data,
+          };
+        });
+      })
+      .then(function (resp) {
+        if (!resp.ok) {
+          var mensaje =
+            resp.data && Array.isArray(resp.data.errors) && resp.data.errors.length > 0
+              ? resp.data.errors.map(function (err) { return err.message; }).join(', ')
+              : 'error desconocido';
+
+          feedback.className = 'form-feedback is-error';
+          feedback.textContent = 'No pudimos enviar el pedido: ' + mensaje;
+          return;
+        }
+
+        var creado = resp.data.data.crearPedido;
+        feedback.className = 'form-feedback is-ok';
+        feedback.textContent =
+          '¡Pedido #' +
+          creado.id +
+          ' recibido! Total ' +
+          money(creado.total) +
+          (creado.mesa ? '. Te atendemos en la mesa ' + creado.mesa + '.' : '.');
+
+        estado.carrito = [];
+        guardarCarrito();
+        renderCarrito();
+        $('#form-pedido').reset();
+      })
+      .catch(function () {
+        feedback.className = 'form-feedback is-error';
+        feedback.textContent = 'Error de conexión con el servidor.';
+      });
   }
 
   /* --------------------------------------------------------------- reseñas */

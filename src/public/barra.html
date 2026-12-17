@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cola de la barra — Cafetería Origen</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#9749;</text></svg>">
+    </head>
+    <body class="admin-body">
+
+    <header class="site-header admin-header">
+    <div class="wrap header-inner">
+        <a class="brand" href="/">
+        <span class="brand-mark">O</span>
+        <span class="brand-text">
+            <strong>Origen</strong>
+            <small>cola de la barra</small>
+        </span>
+        </a>
+        <nav class="nav">
+        <a href="/">Menú</a>
+        <a href="/admin.html" class="nav-admin">Panel</a>
+        </nav>
+    </div>
+    </header>
+
+    <main class="admin-main">
+    <div class="wrap">
+        <div class="panel-head">
+        <div>
+            <p class="eyebrow">Producción</p>
+            <h1>Cola de la barra</h1>
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn btn-ghost" id="btn-actualizar-barra">Actualizar ahora</button>
+        </div>
+        </div>
+
+        <p class="form-feedback" id="barra-feedback"></p>
+
+        <div class="card">
+        <div id="cola-barra">
+            <p class="empty">Cargando pedidos en curso…</p>
+        </div>
+        </div>
+    </div>
+    </main>
+
+    <script>
+    (function () {
+    'use strict';
+
+    var INTERVALO_MS = 10000;
+    var temporizador = null;
+
+    function $(sel) {
+        return document.querySelector(sel);
+    }
+
+    function money(valor) {
+        return Number(valor || 0).toLocaleString('es-AR', {
+        style: 'currency',
+        currency: 'ARS',
+        });
+    }
+
+    function setFeedback(texto, ok) {
+        var el = $('#barra-feedback');
+        if (!el) return;
+        el.className = 'form-feedback ' + (ok ? 'is-ok' : 'is-error');
+        el.textContent = texto || '';
+    }
+
+    function siguienteEstado(estadoActual) {
+        if (estadoActual === 'PENDIENTE') return 'EN_PREPARACION';
+        if (estadoActual === 'EN_PREPARACION') return 'LISTO';
+        if (estadoActual === 'LISTO') return 'ENTREGADO';
+        return null;
+    }
+
+    function etiquetaAccion(estadoActual) {
+        if (estadoActual === 'PENDIENTE') return 'Pasar a preparación';
+        if (estadoActual === 'EN_PREPARACION') return 'Marcar listo';
+        if (estadoActual === 'LISTO') return 'Marcar entregado';
+        return null;
+    }
+
+    function ejecutarGraphql(query, variables) {
+        return fetch('/graphql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: query, variables: variables || {} }),
+        })
+        .then(function (res) {
+            return res.json().catch(function () {
+            return {};
+            }).then(function (data) {
+            return {
+                ok: res.ok && !data.errors,
+                data: data,
+            };
+            });
+        });
+    }
+
+    function cargarColaBarra() {
+        var query = `
+        query ColaBarra {
+            pendientes: pedidos(estado: PENDIENTE, limit: 100) {
+            id
+            mesa
+            cliente
+            estado
+            total
+            creadoEn
+            items {
+                productoNombre
+                cantidad
+                subtotal
+            }
+            }
+            enPreparacion: pedidos(estado: EN_PREPARACION, limit: 100) {
+            id
+            mesa
+            cliente
+            estado
+            total
+            creadoEn
+            items {
+                productoNombre
+                cantidad
+                subtotal
+            }
+            }
+        }
+        `;
+
+        ejecutarGraphql(query).then(function (resp) {
+        if (!resp.ok || !resp.data || !resp.data.data) {
+            var msg =
+            resp.data && Array.isArray(resp.data.errors) && resp.data.errors.length > 0
+                ? resp.data.errors.map(function (e) { return e.message; }).join(', ')
+                : 'No se pudo cargar la cola (verificá tener sesión de barista, mozo o admin).';
+            setFeedback(msg, false);
+            renderPedidos([]);
+            return;
+        }
+
+        setFeedback('', true);
+        var pendientes = resp.data.data.pendientes || [];
+        var enPrep = resp.data.data.enPreparacion || [];
+        renderPedidos(pendientes.concat(enPrep));
+        }).catch(function () {
+        setFeedback('Error de red al consultar la cola de la barra.', false);
+        });
+    }
+
+    function cambiarEstado(idPedido, nuevoEstado) {
+        var mutation = `
+        mutation CambiarEstado($id: ID!, $estado: EstadoPedido!) {
+            cambiarEstadoPedido(id: $id, estado: $estado) {
+            id
+            estado
+            }
+        }
+        `;
+
+        ejecutarGraphql(mutation, { id: String(idPedido), estado: nuevoEstado }).then(function (resp) {
+        if (!resp.ok) {
+            var msg =
+            resp.data && Array.isArray(resp.data.errors) && resp.data.errors.length > 0
+                ? resp.data.errors.map(function (e) { return e.message; }).join(', ')
+                : 'No se pudo actualizar el estado.';
+            setFeedback(msg, false);
+            return;
+        }
+
+        setFeedback('Pedido #' + idPedido + ' actualizado a ' + nuevoEstado + '.', true);
+        cargarColaBarra();
+        });
+    }
+
+    function renderPedidos(lista) {
+        var cont = $('#cola-barra');
+        cont.replaceChildren();
+
+        if (!lista || lista.length === 0) {
+        var vacio = document.createElement('p');
+        vacio.className = 'empty';
+        vacio.textContent = 'No hay pedidos pendientes ni en preparación.';
+        cont.appendChild(vacio);
+        return;
+        }
+
+        var wrap = document.createElement('div');
+        wrap.className = 'table-wrap';
+
+        var tabla = document.createElement('table');
+        var thead = document.createElement('thead');
+        var trHead = document.createElement('tr');
+
+        ['#', 'Mesa', 'Cliente', 'Ítems', 'Estado', 'Total', 'Acción'].forEach(function (titulo) {
+        var th = document.createElement('th');
+        th.textContent = titulo;
+        trHead.appendChild(th);
+        });
+
+        thead.appendChild(trHead);
+        tabla.appendChild(thead);
+
+        var tbody = document.createElement('tbody');
+
+        lista.forEach(function (p) {
+        var tr = document.createElement('tr');
+
+        var tdId = document.createElement('td');
+        tdId.textContent = String(p.id);
+
+        var tdMesa = document.createElement('td');
+        tdMesa.textContent = p.mesa || '—';
+
+        var tdCliente = document.createElement('td');
+        tdCliente.textContent = p.cliente || '—';
+
+        var tdItems = document.createElement('td');
+        var resumenItems = (p.items || [])
+            .map(function (it) {
+            return it.cantidad + '× ' + it.productoNombre;
+            })
+            .join(', ');
+        tdItems.textContent = resumenItems || '—';
+
+        var tdEstado = document.createElement('td');
+        var badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = String(p.estado);
+        tdEstado.appendChild(badge);
+
+        var tdTotal = document.createElement('td');
+        tdTotal.textContent = money(p.total);
+
+        var tdAccion = document.createElement('td');
+        var sig = siguienteEstado(p.estado);
+        var label = etiquetaAccion(p.estado);
+        if (sig && label) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-ghost';
+            btn.textContent = label;
+            btn.addEventListener('click', function () {
+            cambiarEstado(p.id, sig);
+            });
+            tdAccion.appendChild(btn);
+        } else {
+            tdAccion.textContent = '—';
+        }
+
+        tr.appendChild(tdId);
+        tr.appendChild(tdMesa);
+        tr.appendChild(tdCliente);
+        tr.appendChild(tdItems);
+        tr.appendChild(tdEstado);
+        tr.appendChild(tdTotal);
+        tr.appendChild(tdAccion);
+
+        tbody.appendChild(tr);
+        });
+
+        tabla.appendChild(tbody);
+        wrap.appendChild(tabla);
+        cont.appendChild(wrap);
+    }
+
+    function init() {
+        var btn = $('#btn-actualizar-barra');
+        if (btn) {
+        btn.addEventListener('click', cargarColaBarra);
+        }
+        cargarColaBarra();
+        temporizador = setInterval(cargarColaBarra, INTERVALO_MS);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
+</script>
+</body>
+</html>
