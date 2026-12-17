@@ -25,9 +25,9 @@ export const resolvers = {
     productos: async (_parent, { filtro }) => {
       const productos = await catalogo.listar({
         tipo: filtro?.tipo?.toLowerCase(),
-        variedad: filtro?.origen,
-        q: filtro?.texto,
-        precioMaximo: filtro?.precioMaximo,
+        variedad: filtro?.origen ?? undefined,
+        q: filtro?.texto ?? undefined,
+        precioMaximo: filtro?.precioMaximo ?? undefined,
       });
 
       return productos.map(convertirProductoGraphql);
