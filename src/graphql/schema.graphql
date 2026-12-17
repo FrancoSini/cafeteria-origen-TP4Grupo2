@@ -94,3 +94,50 @@ extend type Mutation {
   crearResena(input: CrearResenaInput!): Resena!
   cambiarRol(input: CambiarRolInput!): Usuario!
 }
+
+enum EstadoPedido {
+  PENDIENTE
+  EN_PREPARACION
+  LISTO
+  ENTREGADO
+  CANCELADO
+}
+
+type ItemPedido {
+  productoId: ID!
+  productoNombre: String!
+  cantidad: Int!
+  precioUnitario: Float!
+  subtotal: Float!
+}
+
+type Pedido {
+  id: ID!
+  mesa: String
+  cliente: String
+  estado: EstadoPedido!
+  total: Float!
+  creadoEn: String!
+  items: [ItemPedido!]!
+}
+
+input ItemPedidoInput {
+  productoId: ID!
+  cantidad: Int!
+}
+
+input NuevoPedidoInput {
+  mesa: String
+  cliente: String
+  items: [ItemPedidoInput!]!
+}
+
+extend type Query {
+  pedido(id: ID!): Pedido
+  pedidos(mesa: String, estado: EstadoPedido, limit: Int): [Pedido!]!
+}
+
+extend type Mutation {
+  crearPedido(input: NuevoPedidoInput!): Pedido!
+  cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
+}
