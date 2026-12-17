@@ -1,5 +1,6 @@
 import type { ContextoGraphql } from './contexto';
 import type { Resolvers } from './generated/graphql';
+import { pedidosResolvers } from './pedidos.resolver';
 
 import {
   convertirUsuarioGraphql,
@@ -55,6 +56,8 @@ export const resolvers = {
 
     probarConexion: async (_parent, _args, contexto) =>
       adminService.verificarConexion(contexto),
+
+    ...pedidosResolvers.Query,
   },
 
   Mutation: {
@@ -69,5 +72,7 @@ export const resolvers = {
 
     cambiarRol: async (_parent, { input }, contexto) =>
       adminService.cambiarRolService(input, contexto),
+
+    ...pedidosResolvers.Mutation,
   },
 } satisfies Resolvers<ContextoGraphql>;
