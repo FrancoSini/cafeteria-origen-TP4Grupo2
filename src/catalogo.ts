@@ -29,6 +29,15 @@ export const NOTAS_ORIGEN: Record<Variedad, string> = {
   'Etiopía': 'Acidez muy viva, cuerpo ligero, notas frutales.',
 };
 
+/** Origen de un producto con su nota de cata; null si no tiene (pastelería). */
+export function describirOrigen(
+  variedad: string | null
+): { nombre: Variedad; descripcion: string } | null {
+  if (variedad === null || !Object.hasOwn(NOTAS_ORIGEN, variedad)) return null;
+  const nombre = variedad as Variedad;
+  return { nombre, descripcion: NOTAS_ORIGEN[nombre] };
+}
+
 const TAMANOS_EXPRESO: Tamano[] = [
   { tamano: 'Pocillo', gramos: 18 },
   { tamano: 'Mediano', gramos: 27 },

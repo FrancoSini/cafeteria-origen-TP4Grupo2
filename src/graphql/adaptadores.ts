@@ -1,3 +1,4 @@
+import { describirOrigen } from '../catalogo';
 
 import type { UsuarioSesion, ProductoConPrecio } from '../tipos';
 import type {
@@ -57,6 +58,7 @@ export function convertirProductoGraphql(
     nombre: producto.nombre,
     tipo: convertirTipoProductoGraphql(producto.tipo),
     variedad: producto.variedad,
+    origen: describirOrigen(producto.variedad),
     tamano: producto.tamano,
     gramos: producto.gramos,
     precioBase: Number(producto.precio_base),
