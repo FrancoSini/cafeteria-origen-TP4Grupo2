@@ -5,6 +5,7 @@ import type { RequestHandler } from 'express';
 
 import { typeDefs } from './schema';
 import { resolvers } from './resolvers';
+import { esEntornoTest, resolversDeTest } from './entorno-test';
 import { crearContexto, type ContextoGraphql } from './contexto';
 
 import {
@@ -15,7 +16,10 @@ import {
 
 const apollo = new ApolloServer<ContextoGraphql>({
   typeDefs,
-  resolvers,
+  // resetear y sembrar solo se suman con NODE_ENV=test (CA-80).
+  resolvers: esEntornoTest(process.env.NODE_ENV)
+    ? [resolvers, resolversDeTest(process.env.NODE_ENV)]
+    : resolvers,
   // Vulnerabilidad 25: sin introspección en producción.
   introspection: introspeccionHabilitada(),
   // Vulnerabilidad 31 y fallas 21–22: errores sin sugerencias ni detalle.

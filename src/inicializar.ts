@@ -75,10 +75,12 @@ export async function inicializarBase(): Promise<void> {
   }
 
   // --- Mesas del salón (1 a 12) ---------------------------------------------
+  // El id de cada mesa es su número (CA-82): así `mesaId: 4` siempre es la
+  // mesa 4, aunque la secuencia del SERIAL haya avanzado tras un reseteo.
   await db.query(
-    `INSERT INTO mesas (numero)
-     SELECT generate_series(1, 12)
-     ON CONFLICT (numero) DO NOTHING`
+    `INSERT INTO mesas (id, numero)
+     SELECT n, n FROM generate_series(1, 12) AS n
+     ON CONFLICT DO NOTHING`
   );
 
   // --- Catálogo -------------------------------------------------------------
