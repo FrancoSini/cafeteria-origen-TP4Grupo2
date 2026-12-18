@@ -1,6 +1,7 @@
 import type { ContextoGraphql } from './contexto';
 import type { Resolvers } from './generated/graphql';
 import { pedidosResolvers } from './pedidos.resolver';
+import { productosResolvers } from './productos.resolver';
 
 import {
   convertirUsuarioGraphql,
@@ -71,6 +72,7 @@ export const resolvers = {
       adminService.probarConexionService(host, contexto),
 
     ...pedidosResolvers.Mutation,
+    ...productosResolvers.Mutation,
   },
 
   Pedido: pedidosResolvers.Pedido,

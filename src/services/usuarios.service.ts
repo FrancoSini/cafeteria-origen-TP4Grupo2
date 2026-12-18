@@ -95,3 +95,20 @@ export async function cambiarPassword(id: number, nuevaPassword: string): Promis
 
   return rows[0] || null;
 }
+
+/**
+ * Cambia la contraseña del usuario logueado, comprobando antes la actual.
+ * Devuelve false si la contraseña actual no coincide (no se cambia nada).
+ */
+export async function cambiarPasswordPropia(
+  username: string,
+  actual: string,
+  nueva: string
+): Promise<boolean> {
+  const usuario = await buscarPorUsername(username);
+  if (!usuario || !(await bcrypt.compare(actual, usuario.password))) {
+    return false;
+  }
+  await cambiarPassword(usuario.id, nueva);
+  return true;
+}
