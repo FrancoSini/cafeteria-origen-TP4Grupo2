@@ -54,7 +54,7 @@ describe('Falla 30 · Autorización por campo', () => {
 });
 
 describe('Falla 32 · Tamaño de la petición', () => {
-  it('un documento de más de 64 KB se rechaza con 413 antes del parser', async () => {
+  it('CA-101.1: un documento de más de 64 KB se rechaza con 413 antes del parser', async () => {
     const relleno = 'a'.repeat(120_000);
     const r = await enviar('query Menu { productos { id } }', { relleno }, sesionDe(4, 'cliente', 'cliente'));
     expect(r.status).toBe(413);
