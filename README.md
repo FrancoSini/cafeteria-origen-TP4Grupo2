@@ -144,9 +144,13 @@ enum EstadoPedido { PENDIENTE EN_PREPARACION LISTO ENTREGADO CANCELADO }
 
 type Usuario { id: ID!  usuario: String!  rol: Rol! }
 
+type Variedad { nombre: String!  descripcion: String! }   # notas de cata del origen
+
 type Producto {
   id: ID!  nombre: String!  tipo: TipoProducto!
-  variedad: String  tamano: String  gramos: Float
+  variedad: String        # nombre del origen (formulario del panel y filtro)
+  origen: Variedad        # null para pastelería
+  tamano: String  gramos: Float
   precioBase: Int!  precioPorGramo: Int!
   precio: Int!            # calcularPrecio() del TP3, en el servidor
   descripcion: String!
@@ -254,7 +258,7 @@ mutation CambiarContrasena { cambiarContrasena(actual: "origen2024", nueva: "tos
 ```graphql
 query Productos {
   productos(filtro: { tipo: ESPRESSO, origen: "Colombia", precioMaximo: 6000 }) {
-    id nombre variedad tamano precio
+    id nombre tamano precio origen { nombre descripcion }
   }
 }
 query Producto { producto(id: "1") { nombre precio descripcion } }
