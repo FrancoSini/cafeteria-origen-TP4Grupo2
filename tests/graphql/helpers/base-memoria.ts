@@ -58,9 +58,12 @@ export async function crearBaseEnMemoria(): Promise<BaseEnMemoria> {
     },
     async vaciar() {
       consultas.length = 0;
-      await pg.exec(
-        'TRUNCATE usuarios, productos, pedidos, pedido_items, comentarios RESTART IDENTITY CASCADE'
+      // Vacía todas las tablas del esquema (también las que se agreguen).
+      const { rows } = await pg.query<{ tablename: string }>(
+        "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
       );
+      const tablas = rows.map((r) => `"${r.tablename}"`).join(', ');
+      await pg.exec(`TRUNCATE ${tablas} RESTART IDENTITY CASCADE`);
     },
     async cerrar() {
       await pg.close();
@@ -94,4 +97,16 @@ export async function sembrarUsuarios(base: BaseEnMemoria): Promise<void> {
       ('mozo', 'hash', 'mozo', 'Mozo'),
       ('cliente', 'hash', 'cliente', 'Cliente');
   `);
+}
+
+/** Inserta el catálogo real del dominio (src/catalogo.ts). */
+export async function sembrarCatalogo(base: BaseEnMemoria): Promise<void> {
+  const { CATALOGO } = await import('../../../src/catalogo');
+  for (const p of CATALOGO) {
+    await base.pg.query(
+      `INSERT INTO productos (nombre, tipo, variedad, tamano, gramos, precio_base, precio_por_gramo, descripcion)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [p.nombre, p.tipo, p.variedad, p.tamano, p.gramos, p.precio_base, p.precio_por_gramo, p.descripcion]
+    );
+  }
 }

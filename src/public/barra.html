@@ -105,28 +105,34 @@
         query ColaBarra {
             pendientes: pedidos(estado: PENDIENTE, limit: 100) {
             id
-            mesa
+            mesa {
+                numero
+            }
             cliente
             estado
             total
             creadoEn
             items {
-                productoNombre
                 cantidad
-                subtotal
+                producto {
+                nombre
+                }
             }
             }
             enPreparacion: pedidos(estado: EN_PREPARACION, limit: 100) {
             id
-            mesa
+            mesa {
+                numero
+            }
             cliente
             estado
             total
             creadoEn
             items {
-                productoNombre
                 cantidad
-                subtotal
+                producto {
+                nombre
+                }
             }
             }
         }
@@ -214,7 +220,7 @@
         tdId.textContent = String(p.id);
 
         var tdMesa = document.createElement('td');
-        tdMesa.textContent = p.mesa || '—';
+        tdMesa.textContent = p.mesa ? String(p.mesa.numero) : 'Barra';
 
         var tdCliente = document.createElement('td');
         tdCliente.textContent = p.cliente || '—';
@@ -222,7 +228,7 @@
         var tdItems = document.createElement('td');
         var resumenItems = (p.items || [])
             .map(function (it) {
-            return it.cantidad + '× ' + it.productoNombre;
+            return it.cantidad + '× ' + it.producto.nombre;
             })
             .join(', ');
         tdItems.textContent = resumenItems || '—';

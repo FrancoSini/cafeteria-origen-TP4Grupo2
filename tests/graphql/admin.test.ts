@@ -103,10 +103,10 @@ describe('reportePorOrigen', () => {
         ('Expreso Colombia', 'espresso', 'Colombia', 0),
         ('Filtrado Brasil', 'filtrado', 'Brasil', 0),
         ('Muffin', 'pasteleria', NULL, 0);
-      INSERT INTO pedidos (mesa, cliente, estado, total, creado_en) VALUES
-        ('4', 'a', 'ENTREGADO', 0, '2026-12-01T12:00:00Z'),
-        ('5', 'b', 'PENDIENTE', 0, '2026-12-10T12:00:00Z'),
-        ('6', 'c', 'CANCELADO', 0, '2026-12-10T12:00:00Z');
+      INSERT INTO pedidos (cliente, estado, total, creado_en) VALUES
+        ('a', 'ENTREGADO', 0, '2026-12-01T12:00:00Z'),
+        ('b', 'PENDIENTE', 0, '2026-12-10T12:00:00Z'),
+        ('c', 'CANCELADO', 0, '2026-12-10T12:00:00Z');
       INSERT INTO pedido_items (pedido_id, producto_id, cantidad, precio_unitario) VALUES
         (1, 1, 2, 7360), (1, 3, 1, 2500),
         (2, 1, 1, 7360), (2, 2, 3, 4000),

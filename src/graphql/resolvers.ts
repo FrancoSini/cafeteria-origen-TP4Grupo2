@@ -72,4 +72,8 @@ export const resolvers = {
 
     ...pedidosResolvers.Mutation,
   },
+
+  Pedido: pedidosResolvers.Pedido,
+  ItemPedido: pedidosResolvers.ItemPedido,
+  Mesa: pedidosResolvers.Mesa,
 } satisfies Resolvers<ContextoGraphql>;

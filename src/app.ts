@@ -5,7 +5,6 @@ import config from './config';
 import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
 import authRoutes from './routes/auth.routes';
 import productosRoutes from './routes/productos.routes';
-import pedidosRoutes from './routes/pedidos.routes';
 import reportesRoutes from './routes/reportes.routes';
 import comentariosRoutes from './routes/comentarios.routes';
 import adminRoutes from './routes/admin.routes';
@@ -63,7 +62,6 @@ app.get('/api/salud', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/productos', productosRoutes);
-app.use('/api/pedidos', pedidosRoutes);
 app.use('/api/reportes', reportesRoutes);
 app.use('/api/comentarios', comentariosRoutes);
 app.use('/api/admin', adminRoutes);

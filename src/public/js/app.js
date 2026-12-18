@@ -106,7 +106,6 @@
           tipo
           variedad
           tamano
-          gramos
           precio
           descripcion
         }
@@ -400,17 +399,19 @@ function enviarPedido(evento) {
       mutation CrearPedido($input: NuevoPedidoInput!) {
         crearPedido(input: $input) {
           id
-          mesa
-          cliente
           estado
           total
+          mesa {
+            numero
+          }
         }
       }
     `;
 
     var variables = {
       input: {
-        mesa: $('#pedido-mesa').value,
+        // Sin mesa = para retirar en la barra.
+        mesaId: $('#pedido-mesa').value ? Number($('#pedido-mesa').value) : null,
         cliente: $('#pedido-cliente').value,
         items: estado.carrito.map(function (item) {
           return {
@@ -441,7 +442,7 @@ function enviarPedido(evento) {
           creado.id +
           ' recibido! Total ' +
           money(creado.total) +
-          (creado.mesa ? '. Te atendemos en la mesa ' + creado.mesa + '.' : '.');
+          (creado.mesa ? '. Te atendemos en la mesa ' + creado.mesa.numero + '.' : '. Retiralo en la barra.');
 
         estado.carrito = [];
         guardarCarrito();
