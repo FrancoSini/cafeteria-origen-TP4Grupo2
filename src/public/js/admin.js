@@ -221,8 +221,8 @@ function tablaPedidos(filas, conAcciones) {
   filas.forEach(function (p) {
     var fila = document.createElement('tr');
 
-    [p.id, p.mesa, p.cliente, p.estado, money(p.total),
-      new Date(p.creado_en).toLocaleString('es-AR')].forEach(function (dato) {
+    [p.id, p.mesa ? p.mesa.numero : 'Barra', p.cliente, p.estado, money(p.total),
+      new Date(p.creadoEn).toLocaleString('es-AR')].forEach(function (dato) {
       var td = document.createElement('td');
       td.textContent = dato == null ? '' : String(dato);
       fila.appendChild(td);
@@ -241,7 +241,7 @@ function tablaPedidos(filas, conAcciones) {
       select.dataset.pedido = String(p.id);
       select.className = 'sel-estado';
 
-      ['abierto', 'preparando', 'listo', 'entregado'].forEach(function (estado) {
+      ['PENDIENTE', 'EN_PREPARACION', 'LISTO', 'ENTREGADO', 'CANCELADO'].forEach(function (estado) {
         var opcion = document.createElement('option');
         opcion.value = estado;
         opcion.textContent = estado;
@@ -261,9 +261,34 @@ function tablaPedidos(filas, conAcciones) {
 }
   
 
+  // La lista de pedidos no pide los ítems: solo lo que muestra la tabla.
+  var PEDIDOS = `
+    query PedidosPanel {
+      pedidos(limit: 100) {
+        id
+        cliente
+        estado
+        total
+        creadoEn
+        mesa {
+          numero
+        }
+      }
+    }
+  `;
+
+  var CAMBIAR_ESTADO = `
+    mutation CambiarEstadoPedido($id: ID!, $estado: EstadoPedido!) {
+      cambiarEstadoPedido(id: $id, estado: $estado) {
+        id
+        estado
+      }
+    }
+  `;
+
   function cargarPedidos() {
-  api('/pedidos').then(function (resp) {
-    var pedidos = resp.data.pedidos || [];
+  consultar(PEDIDOS).then(function (data) {
+    var pedidos = data.pedidos || [];
 
     $('#tabla-pedidos').replaceChildren(
       tablaPedidos(pedidos, true)
@@ -272,6 +297,8 @@ function tablaPedidos(filas, conAcciones) {
     $('#tabla-ultimos').replaceChildren(
       tablaPedidos(pedidos.slice(0, 5), false)
     );
+  }).catch(function () {
+    /* sin permisos de personal: la tabla queda vacía */
   });
 }
 
@@ -279,12 +306,11 @@ function tablaPedidos(filas, conAcciones) {
     var select = evento.target.closest('.sel-estado');
     if (!select) return;
     var id = select.getAttribute('data-pedido');
-    patchJSON('/pedidos/' + id + '/estado', { estado: select.value }).then(function (resp) {
-      if (!resp.ok) {
-        alert('No se pudo cambiar el estado: ' + (resp.data.error || 'error'));
-      }
-      cargarPedidos();
-    });
+    consultar(CAMBIAR_ESTADO, { id: id, estado: select.value })
+      .catch(function (error) {
+        alert('No se pudo cambiar el estado: ' + error.message);
+      })
+      .then(cargarPedidos);
   }
 
   /* ------------------------------------------------------------- productos */
