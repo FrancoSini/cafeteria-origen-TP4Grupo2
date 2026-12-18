@@ -209,7 +209,7 @@ const CONTROLES: Control[] = [
     detalle:
       'El texto de las reseñas debe tener límite de longitud y control de formato antes de guardarlo.',
     tipo: 'presente',
-    archivos: ['src/routes/comentarios.routes.ts', 'src/services/comentarios.service.ts'],
+    archivos: ['src/services/resenas.service.ts', 'src/services/comentarios.service.ts'],
     patron: /longitud|maxlength|\.length|trim\s*\(|sanitiz|escap/i,
     critico: false,
   },
@@ -303,7 +303,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Validar la extensión contra una lista blanca y comprobar el tipo MIME real del archivo.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/routes/imagenes.routes.ts'],
     patron: /extname|mime|extension|extensiones/i,
     critico: true,
   },
@@ -313,7 +313,7 @@ const CONTROLES: Control[] = [
     titulo: 'La carga de archivos limita el tamaño',
     detalle: 'Verificar el tamaño del archivo antes de escribirlo en disco.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/routes/imagenes.routes.ts'],
     patron: /statSync|\.size\s*[<>=]|\.length\s*[<>]|MAX_SIZE|TAMANO_MAX|SIZE_MAX|LIMITE_SIZE/i,
     critico: true,
   },
@@ -443,7 +443,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Al cerrar sesión hay que borrar la sesión del almacén del servidor, no sólo la cookie del navegador.',
     tipo: 'presente',
-    archivos: ['src/routes/auth.routes.ts'],
+    archivos: ['src/graphql/cierre-sesion.ts'],
     patron: /destruirSesion\s*\(|borrarSesion\s*\(|eliminarSesion\s*\(|sesiones\.delete\s*\(/,
     critico: true,
   },
@@ -454,7 +454,7 @@ const CONTROLES: Control[] = [
     detalle:
       'No distinguir entre "usuario inexistente" y "contraseña incorrecta": responder siempre lo mismo.',
     tipo: 'ausente',
-    archivos: ['src/routes/auth.routes.ts'],
+    archivos: ['src/graphql/autenticacion.ts', 'src/services/usuarios.service.ts'],
     patron: /no existe en el sistema|La contraseña es incorrecta|contraseña incorrecta/i,
     critico: true,
   },
@@ -476,7 +476,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Aplicar requiereRol("admin") a las rutas de administración: si no, cualquiera autenticado (incluso con rol "cliente") entra al panel.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/routes/imagenes.routes.ts'],
     patron: /requiereRol\s*\(/,
     critico: true,
   },
@@ -487,8 +487,8 @@ const CONTROLES: Control[] = [
     detalle:
       'La actualización de usuarios debe comprobar el rol de quien la pide antes de cambiar el campo "rol" (escalada de privilegios).',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
-    patron: /req\.usuario\.rol\s*===|req\.usuario\.rol\s*!==|ROLES_ADMIN|ADMIN_ROLES/i,
+    archivos: ['src/services/admin.service.ts'],
+    patron: /req\.usuario\.rol\s*===|req\.usuario\.rol\s*!==|contexto\.usuario\.rol|ROLES_ADMIN|ADMIN_ROLES/i,
     critico: false,
   },
 
@@ -512,7 +512,7 @@ const CONTROLES: Control[] = [
     titulo: 'El comando se ejecuta sin shell y con argumentos separados',
     detalle: 'Usar spawn("ping", ["-c", "3", host], { shell: false }).',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/services/conexion.service.ts'],
     patron: /spawn\s*\(|execFile\s*\(/,
     critico: true,
   },
@@ -523,7 +523,7 @@ const CONTROLES: Control[] = [
     detalle:
       'Sólo se permite consultar a los servidores de proveedor conocidos: el resto se rechaza.',
     tipo: 'presente',
-    archivos: ['src/routes/admin.routes.ts'],
+    archivos: ['src/services/conexion.service.ts'],
     patron: /whitelist|lista blanca|permitidos|HOSTS|validos/i,
     critico: true,
   },
@@ -555,12 +555,12 @@ const CONTROLES: Control[] = [
   {
     id: 'CFG-03',
     categoria: 'Configuración',
-    titulo: 'El endpoint de diagnóstico está protegido',
+    titulo: 'No existe un endpoint de diagnóstico',
     detalle:
-      '/api/_diagnostico no puede quedar abierto a cualquiera: debe exigir sesión (y rol admin) o eliminarse.',
-    tipo: 'presente',
-    archivos: ['src/routes/debug.routes.ts'],
-    patron: /requiereSesion|requiereRol/,
+      'En el TP final no existe ninguna ruta ni query de diagnóstico (fallas 21 y 22): /api/_diagnostico se eliminó.',
+    tipo: 'ausente',
+    archivos: ['src'],
+    patron: /_diagnostico|debug\.routes/,
     critico: true,
   },
   {
@@ -569,7 +569,7 @@ const CONTROLES: Control[] = [
     titulo: 'El diagnóstico no filtra variables de entorno',
     detalle: 'No devolver process.env completo ni credenciales en la respuesta.',
     tipo: 'ausente',
-    archivos: ['src/routes/debug.routes.ts'],
+    archivos: ['src/graphql/resolvers.ts', 'src/services'],
     patron: /process\.env/,
     critico: true,
   },
