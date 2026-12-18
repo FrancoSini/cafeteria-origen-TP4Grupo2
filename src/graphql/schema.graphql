@@ -18,11 +18,20 @@ type Usuario {
   rol: Rol!
 }
 
+"Origen del café: nombre y notas de cata."
+type Variedad {
+  nombre: String!
+  descripcion: String!
+}
+
 type Producto {
   id: ID!
   nombre: String!
   tipo: TipoProducto!
+  "Nombre del origen (lo usan el formulario del panel y el filtro)."
   variedad: String
+  "Origen con su descripción. null para pastelería."
+  origen: Variedad
   tamano: String
   gramos: Float
   "Precio fijo del producto, en pesos (lo usa el formulario del panel)."

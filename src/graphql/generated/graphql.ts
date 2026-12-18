@@ -157,6 +157,8 @@ export type Producto = {
   gramos?: Maybe<Scalars['Float']['output']>;
   id: Scalars['ID']['output'];
   nombre: Scalars['String']['output'];
+  /** Origen con su descripción. null para pastelería. */
+  origen?: Maybe<Variedad>;
   /** Resultado de calcularPrecio(), en pesos. */
   precio: Scalars['Int']['output'];
   /** Precio fijo del producto, en pesos (lo usa el formulario del panel). */
@@ -165,6 +167,7 @@ export type Producto = {
   precioPorGramo: Scalars['Int']['output'];
   tamano?: Maybe<Scalars['String']['output']>;
   tipo: TipoProducto;
+  /** Nombre del origen (lo usan el formulario del panel y el filtro). */
   variedad?: Maybe<Scalars['String']['output']>;
 };
 
@@ -265,6 +268,13 @@ export type Usuario = {
   usuario: Scalars['String']['output'];
 };
 
+/** Origen del café: nombre y notas de cata. */
+export type Variedad = {
+  __typename?: 'Variedad';
+  descripcion: Scalars['String']['output'];
+  nombre: Scalars['String']['output'];
+};
+
 export type WithIndex<TObject> = TObject & Record<string, any>;
 export type ResolversObject<TObject> = WithIndex<TObject>;
 
@@ -360,6 +370,7 @@ export type ResolversTypes = ResolversObject<{
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   TipoProducto: TipoProducto;
   Usuario: ResolverTypeWrapper<Usuario>;
+  Variedad: ResolverTypeWrapper<Variedad>;
 }>;
 
 /** Mapping between all available schema types and the resolvers parents */
@@ -382,6 +393,7 @@ export type ResolversParentTypes = ResolversObject<{
   Resena: Resena;
   String: Scalars['String']['output'];
   Usuario: Usuario;
+  Variedad: Variedad;
 }>;
 
 export type ItemPedidoResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['ItemPedido'] = ResolversParentTypes['ItemPedido']> = ResolversObject<{
@@ -425,6 +437,7 @@ export type ProductoResolvers<ContextType = ContextoGraphql, ParentType extends 
   gramos?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  origen?: Resolver<Maybe<ResolversTypes['Variedad']>, ParentType, ContextType>;
   precio?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   precioBase?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   precioPorGramo?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -464,6 +477,11 @@ export type UsuarioResolvers<ContextType = ContextoGraphql, ParentType extends R
   usuario?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type VariedadResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['Variedad'] = ResolversParentTypes['Variedad']> = ResolversObject<{
+  descripcion?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type Resolvers<ContextType = ContextoGraphql> = ResolversObject<{
   ItemPedido?: ItemPedidoResolvers<ContextType>;
   Mesa?: MesaResolvers<ContextType>;
@@ -474,5 +492,6 @@ export type Resolvers<ContextType = ContextoGraphql> = ResolversObject<{
   ReporteOrigen?: ReporteOrigenResolvers<ContextType>;
   Resena?: ResenaResolvers<ContextType>;
   Usuario?: UsuarioResolvers<ContextType>;
+  Variedad?: VariedadResolvers<ContextType>;
 }>;
 

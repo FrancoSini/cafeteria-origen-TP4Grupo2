@@ -80,6 +80,7 @@
           nombre
           tipo
           variedad
+          origen { descripcion }
           tamano
           precio
           descripcion
@@ -175,6 +176,10 @@
 
       agregarEtiqueta(p.tipo, 'tag');
       agregarEtiqueta(p.variedad, 'tag tag-origen');
+      if (p.origen && etiquetas.lastChild) {
+        // Notas de cata del origen, al pasar el mouse (atributo: no interpreta HTML).
+        etiquetas.lastChild.setAttribute('title', p.origen.descripcion);
+      }
       agregarEtiqueta(p.tamano, 'tag');
 
       var descripcion = document.createElement('p');
