@@ -65,7 +65,11 @@ export async function inicializarBase(): Promise<void> {
       `INSERT INTO usuarios (username, password, rol, nombre)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (username)
-       DO UPDATE SET password = EXCLUDED.password`,
+       DO UPDATE SET password = EXCLUDED.password
+       -- Solo se reemplazan las contraseñas que siguen en texto plano (bases
+       -- viejas del TP4). Una contraseña ya hasheada, por ejemplo una que el
+       -- usuario cambió con cambiarContrasena, no se toca.
+       WHERE usuarios.password NOT LIKE '$2_$%'`,
       [usuario.username, passwordHash, usuario.rol, usuario.nombre]
     );
   }

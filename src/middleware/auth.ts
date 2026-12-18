@@ -6,10 +6,9 @@ import type { Rol } from '../tipos';
 /**
  * Middlewares de autenticación y autorización.
  *
- * `requiereRol` está IMPLEMENTADO, pero OJO: en las rutas de administración
- * (src/routes/admin.routes.ts) NO se usa. Eso es una falla de autorización:
- * cualquier usuario autenticado —incluso uno con rol "cliente"— puede
- * crear/borrar productos, cambiar contraseñas o ejecutar comandos.
+ * En el TP final solo los usa la única ruta REST que queda
+ * (POST /api/admin/imagenes). En GraphQL el rol se controla en cada resolver
+ * (exigirRol, exigirAdmin).
  */
 
 /** Exige que haya una sesión válida. */
