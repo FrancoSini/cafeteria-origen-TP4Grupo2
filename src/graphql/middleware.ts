@@ -10,6 +10,7 @@ import { crearContexto, type ContextoGraphql } from './contexto';
 import {
   introspeccionHabilitada,
   formatearErrorGraphql,
+  pluginLimitesConsulta,
 } from './seguridad';
 
 const apollo = new ApolloServer<ContextoGraphql>({
@@ -25,6 +26,8 @@ const apollo = new ApolloServer<ContextoGraphql>({
   csrfPrevention: true,
   // Vulnerabilidad 29: una sola operación por POST.
   allowBatchedHttpRequests: false,
+  // Fallas 26, 27 y 28: alias, profundidad y costo por operación.
+  plugins: [pluginLimitesConsulta],
 });
 
 let middlewarePromise: Promise<RequestHandler> | undefined;
