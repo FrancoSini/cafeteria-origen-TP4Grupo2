@@ -59,6 +59,8 @@ export function convertirProductoGraphql(
     variedad: producto.variedad,
     tamano: producto.tamano,
     gramos: producto.gramos,
+    precioBase: Number(producto.precio_base),
+    precioPorGramo: Number(producto.precio_por_gramo),
     precio: producto.precio,
     descripcion: producto.descripcion,
   };

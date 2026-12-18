@@ -9,6 +9,7 @@ import reportesRoutes from './routes/reportes.routes';
 import comentariosRoutes from './routes/comentarios.routes';
 import adminRoutes from './routes/admin.routes';
 import debugRoutes from './routes/debug.routes';
+import imagenesRoutes from './routes/imagenes.routes';
 import { middlewareGraphql } from './graphql/middleware';
 import helmet from 'helmet';
 
@@ -41,6 +42,8 @@ app.use(
   })
 );
 app.use('/graphql', express.json({ limit: '64kb' }));
+// Las imágenes viajan en base64: 5 MB de archivo ocupan ~6,7 MB de JSON.
+app.use('/api/admin/imagenes', express.json({ limit: '8mb' }));
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -64,6 +67,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/productos', productosRoutes);
 app.use('/api/reportes', reportesRoutes);
 app.use('/api/comentarios', comentariosRoutes);
+app.use('/api/admin/imagenes', imagenesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/_diagnostico', debugRoutes);
 

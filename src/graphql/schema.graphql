@@ -25,6 +25,10 @@ type Producto {
   variedad: String
   tamano: String
   gramos: Float
+  "Precio fijo del producto, en pesos (lo usa el formulario del panel)."
+  precioBase: Int!
+  "Pesos por gramo de café."
+  precioPorGramo: Int!
   "Resultado de calcularPrecio(), en pesos."
   precio: Int!
   descripcion: String!
@@ -136,4 +140,28 @@ extend type Mutation {
   crearPedido(input: NuevoPedidoInput!): Pedido!
   "BARISTA, ADMIN."
   cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
+}
+
+"Datos del formulario de productos del panel."
+input ProductoInput {
+  nombre: String!
+  tipo: TipoProducto!
+  "Brasil, Colombia o Etiopía. null para pastelería."
+  variedad: String
+  tamano: String
+  gramos: Int
+  precioBase: Int!
+  precioPorGramo: Int!
+  descripcion: String
+}
+
+extend type Mutation {
+  "ADMIN."
+  crearProducto(input: ProductoInput!): Producto!
+  "ADMIN."
+  editarProducto(id: ID!, input: ProductoInput!): Producto!
+  "ADMIN. Lo da de baja: deja de aparecer en el menú."
+  eliminarProducto(id: ID!): Boolean!
+  "Usuario logueado. Pide la contraseña actual; la nueva, de 8 caracteres o más."
+  cambiarContrasena(actual: String!, nueva: String!): Boolean!
 }

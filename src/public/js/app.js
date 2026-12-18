@@ -5,7 +5,6 @@
 (function () {
   'use strict';
 
-  var API = '/api';
   var CARRITO_KEY = 'origen.carrito';
 
   var estado = {
@@ -25,30 +24,6 @@
     return n.toLocaleString('es-AR', {
       style: 'currency',
       currency: 'ARS',
-    });
-  }
-
-  function api(url, opciones) {
-    return fetch(API + url, opciones).then(function (res) {
-      return res.json().catch(function () {
-        return {};
-      }).then(function (data) {
-        return {
-          ok: res.ok,
-          status: res.status,
-          data: data,
-        };
-      });
-    });
-  }
-
-  function postJSON(url, cuerpo) {
-    return api(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(cuerpo || {}),
     });
   }
 
@@ -457,53 +432,76 @@ function enviarPedido(evento) {
 
   /* --------------------------------------------------------------- reseñas */
 
-  function cargarReseñas() {
-    return api('/comentarios').then(function (resp) {
-      var cont = $('#lista-resenas');
-
-      if (!resp.ok || !resp.data.comentarios ||
-          resp.data.comentarios.length === 0) {
-        var vacio = document.createElement('p');
-        vacio.className = 'empty';
-        vacio.textContent = 'Todavía no hay reseñas. ¡Sé el primero!';
-        cont.replaceChildren(vacio);
-        return;
+  // Operaciones de reseñas: constantes con nombre y valores en variables.
+  var RESENAS = `
+    query Resenas($limit: Int) {
+      resenas(limit: $limit) {
+        id
+        autor
+        texto
+        puntaje
       }
+    }
+  `;
 
-      cont.replaceChildren();
+  var CREAR_RESENA = `
+    mutation CrearResena($texto: String!, $puntaje: Int!) {
+      crearResena(texto: $texto, puntaje: $puntaje) {
+        id
+      }
+    }
+  `;
 
-      resp.data.comentarios.forEach(function (c) {
-        var articulo = document.createElement('article');
-        articulo.className = 'review';
+  function mostrarSinResenas(cont, mensaje) {
+    var vacio = document.createElement('p');
+    vacio.className = 'empty';
+    vacio.textContent = mensaje;
+    cont.replaceChildren(vacio);
+  }
 
-        var cabecera = document.createElement('div');
-        cabecera.className = 'review-head';
+  function cargarReseñas() {
+    var cont = $('#lista-resenas');
 
-        var autor = document.createElement('span');
-        autor.className = 'review-author';
-        autor.textContent = c.autor || '';
+    return consultar(RESENAS, { limit: 20 })
+      .then(function (data) {
+        var resenas = data.resenas || [];
 
-        var estrellas = document.createElement('span');
-        estrellas.className = 'review-stars';
+        if (resenas.length === 0) {
+          mostrarSinResenas(cont, 'Todavía no hay reseñas. ¡Sé el primero!');
+          return;
+        }
 
-        var cantidad = Number(c.calificacion || 0);
-        estrellas.textContent = '★'.repeat(
-          Math.max(0, Math.min(5, cantidad))
-        );
+        cont.replaceChildren();
 
-        var texto = document.createElement('p');
-        texto.className = 'review-text';
-        texto.textContent = c.texto || '';
+        resenas.forEach(function (r) {
+          var articulo = document.createElement('article');
+          articulo.className = 'review';
 
-        cabecera.appendChild(autor);
-        cabecera.appendChild(estrellas);
+          var cabecera = document.createElement('div');
+          cabecera.className = 'review-head';
 
-        articulo.appendChild(cabecera);
-        articulo.appendChild(texto);
+          var autor = document.createElement('span');
+          autor.className = 'review-author';
+          autor.textContent = r.autor;
 
-        cont.appendChild(articulo);
+          var estrellas = document.createElement('span');
+          estrellas.className = 'review-stars';
+          estrellas.textContent = '★'.repeat(Math.max(0, Math.min(5, Number(r.puntaje))));
+
+          var texto = document.createElement('p');
+          texto.className = 'review-text';
+          texto.textContent = r.texto;
+
+          cabecera.appendChild(autor);
+          cabecera.appendChild(estrellas);
+          articulo.appendChild(cabecera);
+          articulo.appendChild(texto);
+          cont.appendChild(articulo);
+        });
+      })
+      .catch(function () {
+        mostrarSinResenas(cont, 'No pudimos cargar las reseñas.');
       });
-    });
   }
 
   function enviarReseña(evento) {
@@ -513,25 +511,22 @@ function enviarPedido(evento) {
     feedback.className = 'form-feedback';
     feedback.textContent = 'Publicando…';
 
-    postJSON('/comentarios', {
-      autor: $('#resena-autor').value,
+    // El autor no se envía: lo pone el servidor con el usuario de la sesión.
+    consultar(CREAR_RESENA, {
       texto: $('#resena-texto').value,
-      calificacion: Number($('#resena-calificacion').value),
-    }).then(function (resp) {
-      if (!resp.ok) {
+      puntaje: Number($('#resena-calificacion').value),
+    })
+      .then(function () {
+        feedback.className = 'form-feedback is-ok';
+        feedback.textContent = '¡Gracias por tu reseña!';
+        $('#form-resena').reset();
+        cargarReseñas();
+      })
+      .catch(function (error) {
+        // Se conserva lo escrito para que pueda reintentar.
         feedback.className = 'form-feedback is-error';
-        feedback.textContent =
-          'No se pudo publicar: ' +
-          (resp.data.error || 'error desconocido');
-        return;
-      }
-
-      feedback.className = 'form-feedback is-ok';
-      feedback.textContent = '¡Gracias por tu reseña!';
-
-      $('#form-resena').reset();
-      cargarReseñas();
-    });
+        feedback.textContent = 'No se pudo publicar: ' + error.message;
+      });
   }
 
   /* ------------------------------------------------------------- listeners */
@@ -602,7 +597,7 @@ function enviarPedido(evento) {
     // Carga inicial del catálogo mediante GraphQL
     cargarProductos();
 
-    // Las reseñas siguen utilizando REST
+    // Reseñas por GraphQL
     cargarReseñas();
 
     renderCarrito();

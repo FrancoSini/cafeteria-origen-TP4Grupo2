@@ -1,4 +1,3 @@
-
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -7,6 +6,10 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     clearMocks: true,
+
+    // PGlite tarda en arrancar cuando corren muchos archivos en paralelo.
+    hookTimeout: 30000,
+    testTimeout: 15000,
 
     // Garantizar el entorno de pruebas incluso al cargar .env.
     env: {
