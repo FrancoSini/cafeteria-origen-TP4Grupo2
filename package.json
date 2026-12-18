@@ -8,12 +8,10 @@
     "start": "node --import tsx src/server.ts",
     "dev": "node --import tsx --watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:graphql",
-    "test:seguridad": "node --import tsx --test --test-concurrency=1 tests/seguridad.test.ts tests/seguridad-login.test.ts tests/seguridad-fuerza-bruta.test.ts",
-    "test:todo": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\"",
+    "test": "cross-env NODE_ENV=test DB_PASSWORD=clave-ficticia-solo-tests SESSION_SECRET=secreto-ficticio-solo-tests-123456789 vitest run",
+    "test:seguridad": "cross-env NODE_ENV=test DB_PASSWORD=clave-ficticia-solo-tests SESSION_SECRET=secreto-ficticio-solo-tests-123456789 vitest run tests/seguridad",
     "check:security": "node --import tsx scripts/check-security.ts",
     "codegen": "graphql-codegen --config codegen.ts",
-    "test:rest": "node --import tsx --test --test-concurrency=1 tests/productos.test.ts tests/pedidos.test.ts tests/auth.test.ts tests/reportes.test.ts",
     "test:graphql": "cross-env NODE_ENV=test DB_PASSWORD=clave-ficticia-solo-tests SESSION_SECRET=secreto-ficticio-solo-tests-123456789 vitest run tests/graphql"
   },
   "engines": {

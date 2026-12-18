@@ -5,7 +5,7 @@ import app from '../../src/app';
 import * as db from '../../src/db';
 import { sesiones } from '../../src/middleware/sesion';
 import * as catalogo from '../../src/services/catalogo.service';
-import { sesionDe } from './helpers/base-memoria';
+import { sesionDe } from '../graphql/helpers/base-memoria';
 
 afterEach(() => {
   vi.restoreAllMocks();

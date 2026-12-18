@@ -3,12 +3,6 @@ import express from 'express';
 
 import config from './config';
 import { rutaNoEncontrada, manejadorErrores } from './middleware/errores';
-import authRoutes from './routes/auth.routes';
-import productosRoutes from './routes/productos.routes';
-import reportesRoutes from './routes/reportes.routes';
-import comentariosRoutes from './routes/comentarios.routes';
-import adminRoutes from './routes/admin.routes';
-import debugRoutes from './routes/debug.routes';
 import imagenesRoutes from './routes/imagenes.routes';
 import { middlewareGraphql } from './graphql/middleware';
 import helmet from 'helmet';
@@ -58,18 +52,15 @@ app.use('/uploads', express.static(config.uploadsDir));
 // Sitio web estático
 app.use(express.static(path.join(__dirname, 'public')));
 
-// --- API --------------------------------------------------------------------
+// --- REST que se conserva ---------------------------------------------------
+// Healthcheck de Docker.
 app.get('/api/salud', (req, res) => {
   res.json({ ok: true, servicio: 'cafeteria-origen', hora: new Date().toISOString() });
 });
 
-app.use('/api/auth', authRoutes);
-app.use('/api/productos', productosRoutes);
-app.use('/api/reportes', reportesRoutes);
-app.use('/api/comentarios', comentariosRoutes);
+// Toda la funcionalidad vive en POST /graphql. Las únicas rutas REST que
+// conserva la consigna son el healthcheck (arriba) y la subida de imágenes.
 app.use('/api/admin/imagenes', imagenesRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/_diagnostico', debugRoutes);
 
 app.use('/api', rutaNoEncontrada);
 
