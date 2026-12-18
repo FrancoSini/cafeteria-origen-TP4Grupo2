@@ -1,159 +1,92 @@
-import { GraphQLError } from 'graphql';
+import { z } from 'zod';
+
 import * as db from '../db';
 import type { ContextoGraphql } from '../graphql/contexto';
+import { errorDeZod, errorSinSesion } from '../graphql/errores';
 
-const MAX_COMENTARIO_CARACTERES = 500;
+const MAX_LIMIT = 100;
 
 export interface ResenaDto {
   id: string;
-  productoId: string;
-  autorId: string | null;
-  autorUsuario: string | null;
-  calificacion: number;
-  comentario: string | null;
+  autor: string;
+  texto: string;
+  puntaje: number;
   creadaEn: string;
 }
 
-export interface ListarResenasArgs {
-  productoId?: string | null;
-  origen?: string | null;
-  limit?: number | null;
-  offset?: number | null;
+interface FilaComentario {
+  id: number;
+  autor: string | null;
+  texto: string | null;
+  calificacion: number | null;
+  creado_en: Date | string;
 }
 
-export interface CrearResenaInput {
-  productoId: string;
-  calificacion: number;
-  comentario?: string | null;
-}
+const limiteSchema = z
+  .number()
+  .int()
+  .min(1, 'El límite debe ser al menos 1.')
+  .max(MAX_LIMIT, `El límite no puede superar ${MAX_LIMIT}.`);
 
-export async function listarResenas(
-  args: ListarResenasArgs = {}
-): Promise<ResenaDto[]> {
-  const condiciones: string[] = [];
-  const valores: unknown[] = [];
+const nuevaResenaSchema = z.object({
+  // El texto se guarda tal cual: se escapa al mostrarlo (falla 6 del TP4).
+  texto: z
+    .string()
+    .trim()
+    .min(1, 'El texto de la reseña no puede estar vacío.')
+    .max(500, 'El texto de la reseña no puede superar los 500 caracteres.'),
+  puntaje: z
+    .number()
+    .int('El puntaje debe ser un número entero.')
+    .min(1, 'El puntaje debe estar entre 1 y 5.')
+    .max(5, 'El puntaje debe estar entre 1 y 5.'),
+});
 
-  if (args.productoId) {
-    valores.push(Number(args.productoId));
-    condiciones.push(`c.producto_id = $${valores.length}`);
-  }
-
-  if (args.origen) {
-    valores.push(args.origen.trim());
-    condiciones.push(`LOWER(p.origen) = LOWER($${valores.length})`);
-  }
-
-  const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : '';
-  const limit = Math.min(Math.max(Number(args.limit ?? 50), 1), 100);
-  const offset = Math.max(Number(args.offset ?? 0), 0);
-
-  valores.push(limit, offset);
-
-  const sql = `
-    SELECT
-      c.id,
-      c.producto_id,
-      c.usuario_id,
-      COALESCE(u.usuario, c.autor) AS autor_usuario,
-      c.calificacion,
-      c.texto AS comentario,
-      c.creado_en
-    FROM comentarios c
-    LEFT JOIN productos p ON p.id = c.producto_id
-    LEFT JOIN usuarios u ON u.id = c.usuario_id
-    ${where}
-    ORDER BY c.creado_en DESC
-    LIMIT $${valores.length - 1} OFFSET $${valores.length}
-  `;
-
-  const resultado = await db.query(sql, valores);
-
-  return resultado.rows.map((fila: Record<string, unknown>) => ({
+function aDto(fila: FilaComentario): ResenaDto {
+  const fecha = fila.creado_en instanceof Date ? fila.creado_en : new Date(fila.creado_en);
+  return {
     id: String(fila.id),
-    productoId: String(fila.producto_id),
-    autorId: fila.usuario_id != null ? String(fila.usuario_id) : null,
-    autorUsuario: fila.autor_usuario != null ? String(fila.autor_usuario) : null,
-    calificacion: Number(fila.calificacion),
-    comentario: fila.comentario != null ? String(fila.comentario) : null,
-    creadaEn:
-      fila.creado_en instanceof Date
-        ? fila.creado_en.toISOString()
-        : String(fila.creado_en),
-  }));
+    autor: fila.autor ?? 'Anónimo',
+    texto: fila.texto ?? '',
+    puntaje: Number(fila.calificacion ?? 0),
+    creadaEn: fecha.toISOString(),
+  };
+}
+
+export async function listarResenas(args: { limit?: number | null } = {}): Promise<ResenaDto[]> {
+  let limite = 50;
+  if (args.limit != null) {
+    const parsed = limiteSchema.safeParse(args.limit);
+    if (!parsed.success) throw errorDeZod(parsed.error);
+    limite = parsed.data;
+  }
+
+  const { rows } = await db.query<FilaComentario>(
+    `SELECT id, autor, texto, calificacion, creado_en
+       FROM comentarios
+      ORDER BY creado_en DESC, id DESC
+      LIMIT $1`,
+    [limite]
+  );
+  return rows.map(aDto);
 }
 
 export async function crearResenaService(
-  input: CrearResenaInput,
+  input: { texto: string; puntaje: number },
   contexto: ContextoGraphql
 ): Promise<ResenaDto> {
-  const productoIdNum = Number(input.productoId);
-  if (!Number.isInteger(productoIdNum) || productoIdNum <= 0) {
-    throw new GraphQLError('El productoId indicado no es válido', {
-      extensions: { code: 'BAD_USER_INPUT' },
-    });
+  if (!contexto.usuario) {
+    throw errorSinSesion('Debés iniciar sesión para publicar una reseña.');
   }
 
-  const calificacion = Number(input.calificacion);
-  if (
-    !Number.isInteger(calificacion) ||
-    calificacion < 1 ||
-    calificacion > 5
-  ) {
-    throw new GraphQLError(
-      'La calificación debe ser un número entero entre 1 y 5',
-      {
-        extensions: { code: 'BAD_USER_INPUT' },
-      }
-    );
-  }
+  const parsed = nuevaResenaSchema.safeParse(input);
+  if (!parsed.success) throw errorDeZod(parsed.error);
 
-  const comentarioLimpio = input.comentario?.trim() ?? null;
-  if (
-    comentarioLimpio &&
-    comentarioLimpio.length > MAX_COMENTARIO_CARACTERES
-  ) {
-    throw new GraphQLError(
-      `El comentario no puede superar los ${MAX_COMENTARIO_CARACTERES} caracteres`,
-      {
-        extensions: { code: 'BAD_USER_INPUT' },
-      }
-    );
-  }
-
-  const usuarioActual = contexto.usuario as
-    | { id?: string | number; usuario?: string }
-    | null
-    | undefined;
-
-  const autorId = usuarioActual?.id != null ? Number(usuarioActual.id) : null;
-  const autorNombre = usuarioActual?.usuario ?? 'Anónimo';
-
-  const sql = `
-    INSERT INTO comentarios (producto_id, usuario_id, autor, calificacion, texto)
-    VALUES ($1, $2, $3, $4, $5)
-    RETURNING id, producto_id, usuario_id, autor, calificacion, texto AS comentario, creado_en
-  `;
-
-  const resultado = await db.query(sql, [
-    productoIdNum,
-    autorId,
-    autorNombre,
-    calificacion,
-    comentarioLimpio,
-  ]);
-
-  const fila = resultado.rows[0] as Record<string, unknown>;
-
-  return {
-    id: String(fila.id),
-    productoId: String(fila.producto_id),
-    autorId: fila.usuario_id != null ? String(fila.usuario_id) : null,
-    autorUsuario: fila.autor != null ? String(fila.autor) : null,
-    calificacion: Number(fila.calificacion),
-    comentario: fila.comentario != null ? String(fila.comentario) : null,
-    creadaEn:
-      fila.creado_en instanceof Date
-        ? fila.creado_en.toISOString()
-        : String(fila.creado_en),
-  };
+  const { rows } = await db.query<FilaComentario>(
+    `INSERT INTO comentarios (autor, texto, calificacion)
+     VALUES ($1, $2, $3)
+     RETURNING id, autor, texto, calificacion, creado_en`,
+    [contexto.usuario.username, parsed.data.texto, parsed.data.puntaje]
+  );
+  return aDto(rows[0]);
 }

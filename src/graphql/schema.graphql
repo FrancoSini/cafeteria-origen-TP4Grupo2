@@ -49,50 +49,34 @@ type Mutation {
 
 type Resena {
   id: ID!
-  productoId: ID!
-  autorId: ID
-  autorUsuario: String
-  calificacion: Int!
-  comentario: String
+  autor: String!
+  texto: String!
+  puntaje: Int!
   creadaEn: String!
 }
 
 type ReporteOrigen {
   origen: String!
-  totalResenas: Int!
-  promedioCalificacion: Float!
-  totalProductos: Int!
-}
-
-type EstadoConexion {
-  ok: Boolean!
-  servicio: String!
-  mensaje: String!
-  latenciaMs: Int
-  verificadoEn: String!
-}
-
-input CrearResenaInput {
-  productoId: ID!
-  calificacion: Int!
-  comentario: String
-}
-
-input CambiarRolInput {
-  usuarioId: ID!
-  nuevoRol: Rol!
+  unidades: Int!
+  facturado: Int!
 }
 
 extend type Query {
-  resenas(productoId: ID, origen: String, limit: Int, offset: Int): [Resena!]!
-  usuarios(rol: Rol): [Usuario!]!
-  reportePorOrigen(origen: String): [ReporteOrigen!]!
-  probarConexion: EstadoConexion!
+  "Público. limit máximo: 100 (falla 28)."
+  resenas(limit: Int): [Resena!]!
+  "ADMIN."
+  usuarios: [Usuario!]!
+  "ADMIN. Fechas en ISO 8601 (por ejemplo 2026-12-01)."
+  reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
 }
 
 extend type Mutation {
-  crearResena(input: CrearResenaInput!): Resena!
-  cambiarRol(input: CambiarRolInput!): Usuario!
+  "Usuario logueado."
+  crearResena(texto: String!, puntaje: Int!): Resena!
+  "ADMIN. Nadie puede cambiarse su propio rol (falla 19)."
+  cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
+  "ADMIN. El host se valida contra una lista blanca (falla 20)."
+  probarConexion(host: String!): Boolean!
 }
 
 enum EstadoPedido {
