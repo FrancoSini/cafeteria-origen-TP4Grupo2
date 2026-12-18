@@ -21,7 +21,7 @@ describe('Vulnerabilidad 25 - Introspección GraphQL', () => {
     vi.resetModules();
   });
 
-  it('permite introspección en desarrollo', async () => {
+  it('CA-100.1: permite introspección en desarrollo', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.resetModules();
 
@@ -44,7 +44,7 @@ describe('Vulnerabilidad 25 - Introspección GraphQL', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('bloquea introspección en producción', async () => {
+  it('CA-100.2: bloquea introspección en producción', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.resetModules();
 
@@ -68,5 +68,20 @@ describe('Vulnerabilidad 25 - Introspección GraphQL', () => {
 
     expect(respuesta.body.errors[0].message)
       .not.toContain('Did you mean');
+  });
+
+  it('CA-100.3: GET /graphql responde 405 sin Sandbox ni Playground', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.resetModules();
+
+    const { default: app } = await import('../../src/app');
+
+    const respuesta = await request(app)
+      .get('/graphql')
+      .set('Accept', 'text/html');
+
+    expect(respuesta.status).toBe(405);
+    expect(respuesta.headers.allow).toBe('POST');
+    expect(respuesta.text).not.toMatch(/<html|sandbox|playground/i);
   });
 });
