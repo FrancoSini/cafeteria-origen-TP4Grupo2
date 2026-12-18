@@ -11,7 +11,7 @@ vi.mock('../../src/catalogo', () => ({
 
 import * as db from '../../src/db';
 import { calcularPrecio } from '../../src/catalogo';
-import { buscarProductosPorIds } from '../../src/graphql/dataloaders';
+import { buscarProductosPorIds } from '../../src/graphql/loaders';
 
 describe('DataLoader GraphQL - consulta SQL agrupada', () => {
   beforeEach(() => {

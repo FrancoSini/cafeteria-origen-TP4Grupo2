@@ -209,7 +209,7 @@ const CONTROLES: Control[] = [
     detalle:
       'El texto de las reseñas debe tener límite de longitud y control de formato antes de guardarlo.',
     tipo: 'presente',
-    archivos: ['src/services/resenas.service.ts', 'src/services/comentarios.service.ts'],
+    archivos: ['src/graphql/validaciones.ts', 'src/services/comentarios.service.ts'],
     patron: /longitud|maxlength|\.length|trim\s*\(|sanitiz|escap/i,
     critico: false,
   },
@@ -487,7 +487,7 @@ const CONTROLES: Control[] = [
     detalle:
       'La actualización de usuarios debe comprobar el rol de quien la pide antes de cambiar el campo "rol" (escalada de privilegios).',
     tipo: 'presente',
-    archivos: ['src/services/admin.service.ts'],
+    archivos: ['src/graphql/autorizacion.ts'],
     patron: /req\.usuario\.rol\s*===|req\.usuario\.rol\s*!==|contexto\.usuario\.rol|ROLES_ADMIN|ADMIN_ROLES/i,
     critico: false,
   },
@@ -569,7 +569,7 @@ const CONTROLES: Control[] = [
     titulo: 'El diagnóstico no filtra variables de entorno',
     detalle: 'No devolver process.env completo ni credenciales en la respuesta.',
     tipo: 'ausente',
-    archivos: ['src/graphql/resolvers.ts', 'src/services'],
+    archivos: ['src/graphql/resolvers', 'src/services'],
     patron: /process\.env/,
     critico: true,
   },
