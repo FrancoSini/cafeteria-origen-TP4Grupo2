@@ -53,28 +53,26 @@ docker compose restart app
 
 ### Correr los tests
 
-Hay **dos baterías**, y conviene entender la diferencia:
+Los tests usan **PGlite** (PostgreSQL real en memoria), así que **no necesitan Docker**:
+`npm install` y listo.
 
-| Comando | Qué mide | Al empezar | Al terminar |
-|---|---|---|---|
-| `npm test` | **Funcional**: el negocio (catálogo, pedidos, login, reportes) | ✔ en verde | ✔ en verde |
-| `npm run test:seguridad` | **Seguridad**: comprueba que las fallas estén corregidas | ✘ en rojo | ✔ en verde |
-| `npm run test:todo` | Las dos juntas | — | — |
+| Comando | Qué corre | Carpeta |
+|---|---|---|
+| `npm test` | Todo: unitarios, resolvers, integración HTTP y seguridad | `tests/graphql/` y `tests/seguridad/` |
+| `npm run test:graphql` | Solo los funcionales | `tests/graphql/` |
+| `npm run test:seguridad` | La batería del TP4 migrada a `/graphql` (fallas 1 a 24) y las fallas 25 a 32 | `tests/seguridad/` |
 
 ```bash
-docker compose exec app npm test              # tests funcionales
-docker compose exec app npm run test:seguridad # batería de seguridad
-docker compose exec app npm run test:todo      # todo junto
+npm test
+npm run test:seguridad
+npm run check:security
 ```
 
-> **La batería funcional** describe el comportamiento del negocio. Debe quedar
-> **en verde antes de las correcciones y en verde después** (los helpers ya
-> buscan el token anti-CSRF si existe, así que el token no los rompe).
->
-> **La batería de seguridad** (`tests/seguridad*.test.ts`) es la que comprueba que
-> las vulnerabilidades estén **solucionadas**: al principio falla casi entera,
-> porque el proyecto es vulnerable a propósito. Cada test que falla dice **qué
-> corregir y en qué archivo**. Es la **rúbrica automática** del práctico.
+Cada test nombra el criterio de aceptación que cubre (`CA-41.4: limit mayor a 100 → BAD_USER_INPUT`), y las specs están en `openspec/changes/`.
+
+> **API:** toda la funcionalidad está en `POST /graphql`. Las únicas rutas REST que
+> quedan son `GET /api/salud` (healthcheck de Docker) y `POST /api/admin/imagenes`
+> (subida de imágenes del panel, solo admin).
 
 ### Correr la checklist de seguridad
 
