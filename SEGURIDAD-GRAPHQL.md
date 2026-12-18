@@ -16,36 +16,31 @@ La documentación incluye las vulnerabilidades 25 a 32. Las secciones correspond
 
 **Responsable:** Mateo.
 
-### Problema y riesgo
+### Qué es
 
-GraphQL permite consultar los tipos, campos y operaciones de su esquema mediante introspección (`__schema` y `__type`). Es útil para desarrollar, pero en producción puede ayudar a identificar operaciones sensibles y explorar la superficie de ataque. Deshabilitarla reduce información expuesta; **no reemplaza el control de permisos**.
+GraphQL permite pedirle al propio servidor la descripción completa de su esquema con `__schema` y `__type` (introspección). Es lo que usan Apollo Sandbox y los autocompletados. En producción le regala a un atacante el mapa de la API, incluidas las operaciones de administración (`usuarios`, `cambiarRol`, `probarConexion`). Deshabilitarla reduce la información expuesta, pero **no reemplaza el control de permisos** en cada resolver.
 
-### Corrección implementada
+### Cómo se observó
 
-En `src/graphql/seguridad.ts`, `introspeccionHabilitada()` devuelve `false` cuando `NODE_ENV === 'production'`. `src/graphql/middleware.ts` utiliza ese valor en la opción `introspection` de Apollo Server.
+En Docker con `NODE_ENV=development`, `POST http://localhost:8080/graphql` con `query ConsultarEsquema { __schema { queryType { name } } }` respondió HTTP 200 con el esquema (ver "Evidencias manuales" al final).
 
-### Comprobación automatizada
+### Cómo se corrigió
 
-**Archivo:** `tests/graphql/seguridad-introspeccion.test.ts`.
+- `src/graphql/seguridad.ts`: `introspeccionHabilitada()` devuelve `false` cuando `NODE_ENV === 'production'`.
+- `src/graphql/middleware.ts`: Apollo usa ese valor en `introspection`.
+- `GET /graphql` responde 405, así que no se sirve ninguna página de Sandbox ni Playground.
 
-- Con `NODE_ENV=development`, una consulta nombrada a `__schema { queryType { name } types { name } }` responde HTTP 200 y devuelve tipos.
-- Con `NODE_ENV=production`, la misma consulta responde HTTP 400, no devuelve `data` y reporta un error `GRAPHQL_VALIDATION_FAILED`, sin sugerencias del esquema.
-- **Resultado registrado el 01/12/2026:** 2/2 tests aprobados.
+### Qué test la cubre
 
-Comando:
+`tests/graphql/seguridad-introspeccion.test.ts` (desarrollo: HTTP 200 con tipos; producción: HTTP 400 con `GRAPHQL_VALIDATION_FAILED` y sin `data`).
 
-```powershell
-node --env-file=.env .
-ode_modulesitestitest.mjs run tests/graphql/seguridad-introspeccion.test.ts
+```bash
+npm run test:graphql -- tests/graphql/seguridad-introspeccion.test.ts
 ```
-
-### Observación manual y evidencia anterior
-
-**Pendiente:** adjuntar capturas o registro de observación manual en localhost con la API configurada en desarrollo y producción. El test automatizado confirma el comportamiento actual, pero **no constituye evidencia histórica de una versión vulnerable antes de la corrección**. También queda por verificar manualmente que no se exponga Sandbox/Playground en producción.
 
 ### Reflexión
 
-La introspección simplifica el desarrollo, pero conviene restringirla cuando la API está publicada para reducir la información que se expone. Aprendimos a diferenciar configuraciones por entorno y a comprobarlas con pruebas reproducibles. Esta medida complementa, pero no sustituye, la autenticación y la autorización por resolver.
+La introspección simplifica el desarrollo, pero conviene apagarla cuando la API está publicada. En un proyecto real, además, se puede usar una lista de operaciones permitidas (*persisted queries*) para que el servidor solo ejecute las consultas que el propio front conoce.
 
 ---
 
@@ -127,38 +122,42 @@ Separar la validación tanto en el servicio administrativo como en el resolver d
 
 **Responsable:** Mateo.
 
-### Problema y riesgo
+### Qué es
 
-Si una consulta contiene un campo inexistente, el validador de GraphQL puede sugerir nombres válidos con mensajes como `Did you mean ...?`. En producción estas respuestas pueden servir para enumerar operaciones y campos del esquema.
+Cuando algo no coincide con el esquema, `graphql-js` intenta ayudar con mensajes del tipo `Did you mean "cambiarRol"?`. Aunque la introspección esté apagada, un atacante puede probar nombres parecidos y reconstruir el esquema a partir de esas sugerencias. Las sugerencias aparecen en **dos lugares distintos**:
 
-### Corrección implementada
+1. En la **validación** del documento (campo inexistente): código `GRAPHQL_VALIDATION_FAILED`.
+2. En la **conversión de variables** (valor de enum mal escrito o campo de un `input` que no existe): código `BAD_USER_INPUT`. Por ejemplo, `{"e": "PENDIENT"}` respondía `Did you mean the enum value "PENDIENTE"?` y `{"i": {"mesaa": "4"}}` respondía `Did you mean "mesa"?`. Este mensaje además repetía la entrada del usuario.
 
-En `src/graphql/seguridad.ts`, `formatearErrorGraphql()` sustituye los mensajes de error con código `GRAPHQL_VALIDATION_FAILED` por el texto genérico `Consulta GraphQL no válida.` cuando `NODE_ENV === 'production'`. Se conserva el código del error sin divulgar sugerencias. En desarrollo se mantienen los errores detallados para facilitar la depuración.
+### Cómo se observó
 
-### Comprobación automatizada
+- Campo inexistente `query ConsultarCampoInexistente { yoo }` en Docker con `NODE_ENV=development`: HTTP 400 con `Did you mean "yo"?` y el stacktrace.
+- Revisión del 17/12/2026 con `NODE_ENV=production`: la primera corrección solo cubría la validación. Las variables mal escritas seguían devolviendo sugerencias de enums y de campos de `input`. Además, un error de base de datos devolvía su mensaje original con el SQL.
 
-**Archivo:** `tests/graphql/seguridad-esquema.test.ts`.
+### Cómo se corrigió
 
-Se envía una consulta nombrada con el campo inexistente `yoo`:
+`formatearErrorGraphql()` en `src/graphql/seguridad.ts` es la única salida de los errores hacia el cliente:
 
-- En desarrollo, la respuesta HTTP 400 contiene una sugerencia (`Did you mean`) hacia `yo`.
-- En producción, la respuesta HTTP 400 no contiene `data`, devuelve exactamente el mensaje genérico y conserva `extensions.code = GRAPHQL_VALIDATION_FAILED`.
-- **Resultado registrado el 01/12/2026:** 2/2 tests aprobados.
+- **Producción, validación:** reemplaza el mensaje por `Consulta GraphQL no válida.`
+- **Producción, variables:** los mensajes que empiezan con `Variable "$` se reemplazan por `Las variables de la consulta no son válidas.` y conservan `BAD_USER_INPUT`.
+- **Producción, cualquier otro mensaje:** se recorta el fragmento `Did you mean ...?` como defensa en profundidad.
+- **Todos los entornos:** un `INTERNAL_SERVER_ERROR` responde `Error interno del servidor.` (el detalle queda en el log del servidor) y nunca se devuelve `stacktrace`. Apollo se configura con `includeStacktraceInErrorResponses: false`.
 
-Comando:
+En desarrollo se conservan los mensajes completos para depurar.
 
-```powershell
-node --env-file=.env .
-ode_modulesitestitest.mjs run tests/graphql/seguridad-esquema.test.ts
+### Qué test la cubre
+
+- `tests/graphql/seguridad-esquema.test.ts`: campo inexistente en desarrollo y en producción.
+- `tests/graphql/seguridad-esquema-variables.test.ts`: CA-20.1 (enum), CA-20.2 (campo de input, sin reflejar la entrada), CA-20.3 (desarrollo) y CA-21.1 (error de base sin SQL ni stack).
+- `tests/graphql/seguridad-format-error.test.ts`: tests unitarios de `formatearErrorGraphql`.
+
+```bash
+npm run test:graphql -- tests/graphql/seguridad-esquema.test.ts tests/graphql/seguridad-esquema-variables.test.ts tests/graphql/seguridad-format-error.test.ts
 ```
-
-### Observación manual y evidencia anterior
-
-**Pendiente:** adjuntar la observación manual en localhost y cualquier registro histórico disponible de una respuesta que exponía sugerencias antes de la corrección. La comparación automatizada desarrollo/producción no prueba por sí sola cómo se comportaba una versión anterior vulnerable.
 
 ### Reflexión
 
-Los mensajes de error también pueden divulgar información. Aprendimos a conservar detalles útiles en desarrollo y a devolver mensajes controlados en producción. Ocultar nombres sugeridos reduce filtraciones, aunque los permisos de cada campo sensible deben verificarse igualmente en los resolvers.
+La primera corrección pasaba su test, pero el test solo miraba un camino (la validación). Aprendimos que una falla se corrige en el lugar por donde **salen** los datos (`formatError`), no en cada lugar donde se generan, y que hay que probar todas las puertas de entrada: el documento, las variables y los errores de ejecución. En un proyecto real también se registraría cada error interno con un identificador para poder buscarlo en los logs sin mostrárselo al cliente.
 
 ---
 

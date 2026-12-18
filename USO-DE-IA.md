@@ -4,7 +4,7 @@
 **Materia:** Programación IV — UTN FRBB  
 **Responsable:** Mateo Barrera  
 **Módulo:** Infraestructura GraphQL, sesiones y seguridad  
-**Herramientas:** GitHub Copilot en modo Agente y ChatGPT  
+**Herramientas:** GitHub Copilot en modo Agente, ChatGPT y Claude Code (Claude Opus 5.5)
 **Metodología:** OpenSpec (SDD) y TDD (ROJO → VERDE → REFACTOR).
 
 ## Objetivo
@@ -212,9 +212,65 @@ La función `formatearErrorGraphql()` reemplaza los mensajes de errores de valid
 
 ---
 
+## Entrada 7 — Revisión de la vulnerabilidad 31 y de los errores internos
+
+**Herramienta:** Claude Code (Claude Opus 5.5).
+
+**Qué se solicitó:**
+
+Revisar la parte de Mateo (base de GraphQL, sesiones, fallas 25 y 31) contra la consigna, corregir lo que faltara y explicar los cambios.
+
+**Qué devolvió:**
+
+Encontró que la corrección anterior de la falla 31 (Entrada 6) estaba incompleta. En producción, los errores de **variables** seguían sugiriendo valores de enums (`Did you mean the enum value "PENDIENTE"?`) y campos de inputs (`Did you mean "mesa"?`). También vio que un error de PostgreSQL llegaba al cliente con su SQL.
+
+**Qué estaba mal o era inseguro:**
+
+- La Entrada 6 se dio por terminada porque su test pasaba, pero ese test solo cubría el campo inexistente (`GRAPHQL_VALIDATION_FAILED`).
+- `formatError` devolvía los errores internos tal cual.
+- Ninguna pantalla enviaba `x-csrf-token`, así que la barista recibía 403 en la cola de la barra.
+
+**Cómo se detectó:**
+
+Con consultas manuales contra la API con `NODE_ENV=production` y con los tests nuevos en rojo `seguridad-esquema-variables.test.ts` y `seguridad-format-error.test.ts` (commit `test: errores seguros y sugerencias en variables (rojo)`).
+
+**Cómo se corrigió:**
+
+Spec `openspec/changes/seguridad-errores-y-cliente` (CA-20 a CA-24), tests en rojo y luego `formatearErrorGraphql` en verde. Además: `csrfPrevention` explícito, rechazo CSRF con formato GraphQL y el cliente único `public/js/graphql.js`.
+
+---
+
+## Entrada 8 — Aplicación paso a paso de las correcciones
+
+**Herramienta:** Claude Code (Claude Opus 5.5).
+
+**Qué se solicitó:**
+
+En lugar de aplicar de una vez todas las correcciones propuestas por el agente, decidí incorporarlas de a un bloque, en mi rama `BarreraMateo-errores-seguros`, para entender cada cambio antes de commitearlo.
+
+**Cómo se hizo:**
+
+Por cada bloque (errores seguros, CSRF y cliente `graphql.js`): primero la spec, después el test en rojo, ejecutar y confirmar que fallaba por el motivo correcto, y recién ahí el código en verde. El código lo escribió el agente; por eso los 10 commits llevan el trailer `Co-Authored-By`.
+
+**Evidencia:**
+
+- Specs: `adbeb7a`, `e826232`.
+- Rojos: `ef4dda4` (7 fallos: SQL y "Did you mean" en la respuesta), `61ce7d3` (CA-22.2), `2503939` (7 fallos del cliente).
+- Verdes: `1ebcb57`, `a24f177`, `85f6ca0`. Refactor: `9a18a9b`. Docs: `dd84781`.
+- Resultado final: 65/65 tests de GraphQL.
+
+**Lo que revisamos nosotros:**
+
+Revisé los tests uno por uno y fui comparando lo que esperaban con lo que devolvía la API, hasta que el resultado coincidió. Lo que más me sirvió fue ver el SQL en el `Received` del test en rojo, y después ver cómo ese mismo test pasaba a verde con el cambio.
+
+No estoy del todo de acuerdo con el mensaje que quedó para los errores de variables en producción ("Las variables de la consulta no son válidas."): es seguro, pero no es claro, porque no dice qué variable está mal. Lo dejo así por seguridad y queda anotado como algo para mejorar.
+
+Para mejorar: tendriamos que decir  qué variable falló sin mostrar el valor ni la sugerencia. Por ejemplo: "La variable $estado no es válida." Eso ayuda al que usa la API y no filtra el esquema
+---
+
 ## Resultados de las verificaciones
 
-- GraphQL: 26/26 tests aprobados en la última ejecución.
+- GraphQL: 65/65 tests aprobados en la última ejecución.
 - REST funcional: 28/28 tests aprobados.
 - Seguridad REST: 29/29 tests aprobados.
 - TypeScript: sin errores.

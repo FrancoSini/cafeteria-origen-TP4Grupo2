@@ -15,22 +15,79 @@ export function introspeccionHabilitada(): boolean {
   return process.env.NODE_ENV !== 'production';
 }
 
+const MENSAJE_ERROR_INTERNO = 'Error interno del servidor.';
+const MENSAJE_VALIDACION = 'Consulta GraphQL no válida.';
+const MENSAJE_VARIABLES = 'Las variables de la consulta no son válidas.';
+
+// "Did you mean "yo"?", "Did you mean the enum value "PENDIENTE"?", etc.
+const SUGERENCIA = /\s*Did you mean[\s\S]*?\?\s*$/;
+
+function esProduccion(): boolean {
+  return process.env.NODE_ENV === 'production';
+}
+
+/**
+ * Única salida de los errores hacia el cliente (Apollo `formatError`).
+ *
+ * - Vulnerabilidad 31: en producción no se filtran sugerencias del esquema,
+ *   ni en la validación ni en la conversión de variables.
+ * - Fallas 21–22 del TP4: un error no previsto nunca muestra su mensaje
+ *   original (puede traer SQL) ni el stack trace.
+ *
+ * @param error   El error ya formateado por Apollo.
+ * @param original El error original (se registra en el log del servidor).
+ */
 export function formatearErrorGraphql(
-  error: GraphQLFormattedError
+  error: GraphQLFormattedError,
+  original?: unknown
 ): GraphQLFormattedError {
-  if (
-    process.env.NODE_ENV === 'production' &&
-    error.extensions?.code === 'GRAPHQL_VALIDATION_FAILED'
-  ) {
+  const code = error.extensions?.code;
+
+  // 1. Errores no previstos: mensaje genérico en todos los entornos.
+  if (code === 'INTERNAL_SERVER_ERROR') {
+    console.error('[graphql] error interno:', original ?? error.message);
+
     return {
-      message: 'Consulta GraphQL no válida.',
-      extensions: {
-        code: 'GRAPHQL_VALIDATION_FAILED',
-      },
+      message: MENSAJE_ERROR_INTERNO,
+      ...(error.path ? { path: error.path } : {}),
+      extensions: { code: 'INTERNAL_SERVER_ERROR' },
     };
   }
 
-  return error;
+  // 2. Nunca se devuelve el stack trace (tampoco en desarrollo).
+  const { stacktrace: _stacktrace, ...extensiones } = error.extensions ?? {};
+  const limpio: GraphQLFormattedError = {
+    ...error,
+    extensions: extensiones,
+  };
+
+  if (!esProduccion()) {
+    return limpio;
+  }
+
+  // 3. Producción: la validación responde un mensaje genérico.
+  if (code === 'GRAPHQL_VALIDATION_FAILED') {
+    return {
+      message: MENSAJE_VALIDACION,
+      extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+    };
+  }
+
+  // 4. Producción: errores al convertir variables. graphql-js arma estos
+  //    mensajes con la entrada del usuario y con sugerencias del esquema.
+  if (code === 'BAD_USER_INPUT' && error.message.startsWith('Variable "$')) {
+    return {
+      message: MENSAJE_VARIABLES,
+      ...(error.locations ? { locations: error.locations } : {}),
+      extensions: { code: 'BAD_USER_INPUT' },
+    };
+  }
+
+  // 5. Defensa en profundidad: cualquier otra sugerencia se recorta.
+  return {
+    ...limpio,
+    message: error.message.replace(SUGERENCIA, ''),
+  };
 }
 
 function extraerEnteroLiteral(valor?: ValueNode): number | null {

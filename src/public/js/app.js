@@ -52,6 +52,19 @@
     });
   }
 
+  // Adaptador al cliente único (public/js/graphql.js): conserva la forma
+  // { ok, data: { data, errors } } que ya usaban el catálogo y el carrito.
+  function ejecutarGraphql(query, variables) {
+    return consultar(query, variables).then(
+      function (data) {
+        return { ok: true, data: { data: data } };
+      },
+      function (error) {
+        return { ok: false, data: { errors: [{ message: error.message }] } };
+      }
+    );
+  }
+
   function guardarCarrito() {
     try {
       localStorage.setItem(CARRITO_KEY, JSON.stringify(estado.carrito));
@@ -100,26 +113,7 @@
       }
     `;
 
-    return fetch('/graphql', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        query: query,
-        variables: {
-          filtro: filtro,
-        },
-      }),
-    })
-      .then(function (res) {
-        return res.json().then(function (data) {
-          return {
-            ok: res.ok && !data.errors,
-            data: data,
-          };
-        });
-      })
+    return ejecutarGraphql(query, { filtro: filtro })
       .then(function (resp) {
         if (!resp.ok) {
           var mensaje = resp.data.errors
@@ -427,26 +421,7 @@ function enviarPedido(evento) {
       },
     };
 
-    fetch('/graphql', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        query: mutation,
-        variables: variables,
-      }),
-    })
-      .then(function (res) {
-        return res.json().catch(function () {
-          return {};
-        }).then(function (data) {
-          return {
-            ok: res.ok && !data.errors && data.data && data.data.crearPedido,
-            data: data,
-          };
-        });
-      })
+    ejecutarGraphql(mutation, variables)
       .then(function (resp) {
         if (!resp.ok) {
           var mensaje =

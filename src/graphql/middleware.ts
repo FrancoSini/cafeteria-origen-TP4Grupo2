@@ -15,8 +15,16 @@ import {
 const apollo = new ApolloServer<ContextoGraphql>({
   typeDefs,
   resolvers,
+  // Vulnerabilidad 25: sin introspección en producción.
   introspection: introspeccionHabilitada(),
+  // Vulnerabilidad 31 y fallas 21–22: errores sin sugerencias ni detalle.
   formatError: formatearErrorGraphql,
+  includeStacktraceInErrorResponses: false,
+  // Falla 8 (CSRF): Apollo rechaza peticiones "simples" (form, text/plain).
+  // Es el valor por defecto de Apollo 4, pero lo dejamos explícito.
+  csrfPrevention: true,
+  // Vulnerabilidad 29: una sola operación por POST.
+  allowBatchedHttpRequests: false,
 });
 
 let middlewarePromise: Promise<RequestHandler> | undefined;

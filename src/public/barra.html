@@ -47,6 +47,7 @@
     </div>
     </main>
 
+    <script src="/js/graphql.js"></script>
     <script>
     (function () {
     'use strict';
@@ -86,22 +87,17 @@
         return null;
     }
 
+    // Adaptador al cliente único (public/js/graphql.js): conserva la forma
+    // { ok, data: { data, errors } } que ya usaba esta pantalla.
     function ejecutarGraphql(query, variables) {
-        return fetch('/graphql', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: query, variables: variables || {} }),
-        })
-        .then(function (res) {
-            return res.json().catch(function () {
-            return {};
-            }).then(function (data) {
-            return {
-                ok: res.ok && !data.errors,
-                data: data,
-            };
-            });
-        });
+        return consultar(query, variables).then(
+        function (data) {
+            return { ok: true, data: { data: data } };
+        },
+        function (error) {
+            return { ok: false, data: { errors: [{ message: error.message }] } };
+        }
+        );
     }
 
     function cargarColaBarra() {
