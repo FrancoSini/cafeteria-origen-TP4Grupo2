@@ -28,9 +28,11 @@ La autenticación usa las sesiones y cookies (`sid`, `csrf`) del TP4. Las operac
 |---|---|---|
 | `src/graphql/schema.graphql` | SDL: tipos, enums, Query y Mutation | Coordinar campos y nombres antes de editar |
 | `src/graphql/schema.ts` | Lee el SDL desde el archivo anterior | Mantener una sola fuente de verdad |
-| `src/graphql/resolvers.ts` | Resolvers tipados de Apollo | Conservar `yo`, `login` y `logout` |
+| `src/graphql/resolvers/` | Un archivo por tipo (`usuario`, `producto`, `pedido`, `mesa`, `resena`, `reporte`) unidos en `index.ts` | Un resolver valida, controla el rol y llama a un servicio |
 | `src/graphql/contexto.ts` | `req`, `res`, `usuario`, `loaders` por solicitud | No guardar identidad ni loaders globalmente |
-| `src/graphql/dataloaders.ts` | Carga agrupada de productos y caché por instancia | No compartir entre solicitudes |
+| `src/graphql/loaders.ts` | DataLoader: productos, ítems, mesas y pedidos por mesa | No compartir entre solicitudes |
+| `src/graphql/autorizacion.ts` | `exigirRol` y `exigirSesion` | No repetir chequeos de rol a mano |
+| `src/graphql/validaciones.ts` | Esquemas Zod de los argumentos | Mensajes en español |
 | `src/graphql/generated/graphql.ts` | Tipos generados del SDL | No editar a mano |
 | `src/graphql/middleware.ts` | Inicio de Apollo y contexto Express | Evitar alterar el orden de seguridad |
 | `src/graphql/autenticacion.ts` | Login GraphQL | Reutilizar servicios y limitador existentes |
@@ -48,7 +50,7 @@ La autenticación usa las sesiones y cookies (`sid`, `csrf`) del TP4. Las operac
    npx graphql-codegen --config codegen.ts
    ```
 
-3. Agregar los nuevos resolvers en `src/graphql/resolvers.ts` o dividirlos en módulos importados y combinados allí. Mantener el chequeo de tipos:
+3. Agregar el resolver en el archivo de su tipo dentro de `src/graphql/resolvers/` (si es un tipo nuevo, crear el archivo y sumarlo en `index.ts`). Mantener el chequeo de tipos:
 
    ```ts
    import type { ContextoGraphql } from './contexto';
@@ -133,7 +135,7 @@ Estas pruebas acreditan la infraestructura y regresión ejecutadas; **no equival
 
 ## 8. Acuerdos para trabajar en equipo
 
-1. Definir una persona responsable de coordinar cambios en `schema.graphql`, `resolvers.ts` y los tipos generados, para evitar conflictos.
+1. Definir una persona responsable de coordinar cambios en `schema.graphql`, `resolvers/index.ts` y los tipos generados, para evitar conflictos.
 2. Cada integrante propone sus nuevas operaciones y sus permisos antes de incorporarlas al contrato compartido.
 3. Evitar editar manualmente `generated/graphql.ts`; actualizar SDL y ejecutar Codegen.
 4. Acompañar cada funcionalidad con pruebas unitarias/de integración y registrar los commits TDD (rojo/verde/refactor cuando corresponda).

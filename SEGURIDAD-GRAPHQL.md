@@ -139,7 +139,7 @@ En GraphQL un dato sensible se puede alcanzar por varios caminos. Proteger solo 
 La versión anterior de este documento mencionaba un resolver `Usuario.rol`, pero en `dev` ese resolver no existía. Al agregar el tipo `Mesa` que pide la consigna apareció el caso real: `pedido(id) { mesa { pedidos { cliente items { … } } } }` dejaría a un cliente ver los pedidos de toda la mesa.
 
 ### Cómo se corrigió
-- `Mesa.pedidos` (`src/graphql/pedidos.resolver.ts`) exige rol de personal (BARISTA o ADMIN) **en el resolver de campo**, no solo en la query raíz.
+- `Mesa.pedidos` (`src/graphql/resolvers/mesa.ts`) exige rol de personal (BARISTA, MOZO o ADMIN) **en el resolver de campo**, no solo en la query raíz.
 - Las operaciones administrativas (`usuarios`, `cambiarRol`, `reportePorOrigen`, `probarConexion`) pasan por `exigirAdmin` en `src/services/admin.service.ts`. Además, un admin no puede cambiarse su propio rol ni quitarle el rol al último admin.
 
 ### Qué test la cubre
