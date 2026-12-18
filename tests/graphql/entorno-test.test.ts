@@ -72,4 +72,13 @@ describe('resetear y sembrar (CA-80)', () => {
     const { rows } = await base.pg.query<{ password: string }>('SELECT password FROM usuarios');
     expect(rows.every((u) => u.password.startsWith('$2'))).toBe(true);
   });
+
+  it('CA-82.1: después de resetear y sembrar dos veces, la mesa 4 tiene id 4', async () => {
+    for (let i = 0; i < 2; i++) {
+      await enviar('mutation Resetear { resetear }');
+      await enviar('mutation Sembrar { sembrar }');
+    }
+    const { rows } = await base.pg.query<{ id: number }>('SELECT id FROM mesas WHERE numero = 4');
+    expect(rows[0].id).toBe(4);
+  });
 });
