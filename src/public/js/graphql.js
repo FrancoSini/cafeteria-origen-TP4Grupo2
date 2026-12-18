@@ -44,7 +44,7 @@
 
   /** "query Menu(...)" → "Menu". Sirve para los logs y para MSW. */
   function nombreDeOperacion(operacion) {
-    var coincidencia = /\b(?:query|mutation)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(operacion);
+    var coincidencia = operacion.match(/\b(?:query|mutation)\s+([A-Za-z_][A-Za-z0-9_]*)/);
     return coincidencia ? coincidencia[1] : undefined;
   }
 
