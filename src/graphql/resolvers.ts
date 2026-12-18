@@ -45,17 +45,12 @@ export const resolvers = {
       return convertirProductoGraphql(producto);
     },
 
-    resenas: async (_parent, args) =>
-      resenasService.listarResenas(args),
+    resenas: (_parent, args) => resenasService.listarResenas(args),
 
-    usuarios: async (_parent, args, contexto) =>
-      adminService.listarUsuariosService(args, contexto),
+    usuarios: (_parent, _args, contexto) => adminService.listarUsuariosService(contexto),
 
-    reportePorOrigen: async (_parent, args, contexto) =>
+    reportePorOrigen: (_parent, args, contexto) =>
       adminService.obtenerReportePorOrigen(args, contexto),
-
-    probarConexion: async (_parent, _args, contexto) =>
-      adminService.verificarConexion(contexto),
 
     ...pedidosResolvers.Query,
   },
@@ -67,11 +62,13 @@ export const resolvers = {
     logout: (_parent, _args, contexto) =>
       cerrarSesionGraphql(contexto),
 
-    crearResena: async (_parent, { input }, contexto) =>
-      resenasService.crearResenaService(input, contexto),
+    crearResena: (_parent, args, contexto) =>
+      resenasService.crearResenaService(args, contexto),
 
-    cambiarRol: async (_parent, { input }, contexto) =>
-      adminService.cambiarRolService(input, contexto),
+    cambiarRol: (_parent, args, contexto) => adminService.cambiarRolService(args, contexto),
+
+    probarConexion: (_parent, { host }, contexto) =>
+      adminService.probarConexionService(host, contexto),
 
     ...pedidosResolvers.Mutation,
   },

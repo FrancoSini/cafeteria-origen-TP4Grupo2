@@ -1,195 +1,185 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
-import app from '../../src/app';
-import * as adminService from '../../src/services/admin.service';
+vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
 
-describe('Administración - GraphQL', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+import { spawn } from 'node:child_process';
+import app from '../../src/app';
+import { sesiones } from '../../src/middleware/sesion';
+import { crearBaseEnMemoria, sesionDe, sembrarUsuarios, type BaseEnMemoria } from './helpers/base-memoria';
+
+let base: BaseEnMemoria;
+
+beforeAll(async () => {
+  base = await crearBaseEnMemoria();
+});
+afterAll(async () => {
+  await base.cerrar();
+});
+beforeEach(async () => {
+  base.conectar();
+  await base.vaciar();
+  await sembrarUsuarios(base);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(spawn).mockReset();
+  sesiones.clear();
+});
+
+const admin = () => sesionDe(1, 'valentina', 'admin');
+const barista = () => sesionDe(2, 'barista', 'barista');
+
+function enviar(query: string, variables: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
+  return request(app).post('/graphql').set('Content-Type', 'application/json').set(headers).send({ query, variables });
+}
+
+const USUARIOS = 'query Usuarios { usuarios { id usuario rol } }';
+const CAMBIAR_ROL = `
+  mutation CambiarRol($usuarioId: ID!, $rol: Rol!) {
+    cambiarRol(usuarioId: $usuarioId, rol: $rol) { id usuario rol }
+  }
+`;
+const REPORTE = `
+  query Reporte($desde: String, $hasta: String) {
+    reportePorOrigen(desde: $desde, hasta: $hasta) { origen unidades facturado }
+  }
+`;
+const PROBAR = 'mutation Probar($host: String!) { probarConexion(host: $host) }';
+
+describe('usuarios', () => {
+  it('CA-32.1: un admin lista los usuarios de la base', async () => {
+    const r = await enviar(USUARIOS, {}, admin());
+
+    expect(r.body.errors).toBeUndefined();
+    expect(r.body.data.usuarios).toEqual([
+      { id: '1', usuario: 'valentina', rol: 'ADMIN' },
+      { id: '2', usuario: 'barista', rol: 'BARISTA' },
+      { id: '3', usuario: 'mozo', rol: 'MOZO' },
+      { id: '4', usuario: 'cliente', rol: 'CLIENTE' },
+    ]);
   });
 
-  describe('usuarios, cambiarRol, reportePorOrigen y probarConexion', () => {
-    it('permite consultar usuarios y cambiarRol para un usuario ADMIN', async () => {
-      vi.spyOn(adminService, 'listarUsuariosService').mockResolvedValue([
-        { id: '2', usuario: 'barista1', rol: 'BARISTA' },
-      ]);
-      vi.spyOn(adminService, 'cambiarRolService').mockResolvedValue({
-        id: '2',
-        usuario: 'barista1',
-        rol: 'MOZO',
-      });
+  it('CA-32.2: anónimo → UNAUTHENTICATED, barista → FORBIDDEN', async () => {
+    expect((await enviar(USUARIOS)).body.errors[0].extensions.code).toBe('UNAUTHENTICATED');
+    expect((await enviar(USUARIOS, {}, barista())).body.errors[0].extensions.code).toBe('FORBIDDEN');
+  });
+});
 
-      const listRes = await request(app)
-        .post('/graphql')
-        .send({
-          query: `
-            query {
-              usuarios {
-                id
-                usuario
-                rol
-              }
-            }
-          `,
-        });
+describe('cambiarRol', () => {
+  it('CA-33.1: un admin cambia el rol del mozo a BARISTA', async () => {
+    const r = await enviar(CAMBIAR_ROL, { usuarioId: '3', rol: 'BARISTA' }, admin());
 
-      expect(listRes.status).toBe(200);
-      expect(listRes.body.errors).toBeUndefined();
-      expect(listRes.body.data.usuarios).toEqual([
-        { id: '2', usuario: 'barista1', rol: 'BARISTA' },
-      ]);
+    expect(r.body.errors).toBeUndefined();
+    expect(r.body.data.cambiarRol).toEqual({ id: '3', usuario: 'mozo', rol: 'BARISTA' });
+    const { rows } = await base.pg.query('SELECT rol FROM usuarios WHERE id = 3');
+    expect(rows).toEqual([{ rol: 'barista' }]);
+  });
 
-      const rolRes = await request(app)
-        .post('/graphql')
-        .send({
-          query: `
-            mutation {
-              cambiarRol(input: { usuarioId: "2", nuevoRol: MOZO }) {
-                id
-                usuario
-                rol
-              }
-            }
-          `,
-        });
+  it('CA-33.2: un admin no puede cambiarse su propio rol (falla 19)', async () => {
+    const r = await enviar(CAMBIAR_ROL, { usuarioId: '1', rol: 'CLIENTE' }, admin());
 
-      expect(rolRes.status).toBe(200);
-      expect(rolRes.body.errors).toBeUndefined();
-      expect(rolRes.body.data.cambiarRol).toEqual({
-        id: '2',
-        usuario: 'barista1',
-        rol: 'MOZO',
-      });
-    });
+    expect(r.body.errors[0].extensions.code).toBe('FORBIDDEN');
+    const { rows } = await base.pg.query('SELECT rol FROM usuarios WHERE id = 1');
+    expect(rows).toEqual([{ rol: 'admin' }]);
+  });
 
-    it('rechaza usuarios y cambiarRol sin rol ADMIN (#30)', async () => {
-      vi.spyOn(adminService, 'listarUsuariosService').mockRejectedValue(
-        new Error('No tenés permisos de administrador')
-      );
-      vi.spyOn(adminService, 'cambiarRolService').mockRejectedValue(
-        new Error('No tenés permisos de administrador')
-      );
+  it('CA-33.3: usuario inexistente → NOT_FOUND', async () => {
+    const r = await enviar(CAMBIAR_ROL, { usuarioId: '99', rol: 'MOZO' }, admin());
+    expect(r.body.errors[0].extensions.code).toBe('NOT_FOUND');
+  });
 
-      const queryRes = await request(app)
-        .post('/graphql')
-        .send({
-          query: `
-            query {
-              usuarios {
-                id
-                usuario
-                rol
-              }
-            }
-          `,
-        });
+  it('un barista no puede cambiar roles', async () => {
+    const r = await enviar(CAMBIAR_ROL, { usuarioId: '3', rol: 'ADMIN' }, barista());
+    expect(r.body.errors[0].extensions.code).toBe('FORBIDDEN');
+  });
+});
 
-      expect(queryRes.body.errors).toBeDefined();
-      expect(queryRes.body.errors.length).toBeGreaterThan(0);
+describe('reportePorOrigen', () => {
+  beforeEach(async () => {
+    await base.pg.exec(`
+      INSERT INTO productos (nombre, tipo, variedad, precio_base) VALUES
+        ('Expreso Colombia', 'espresso', 'Colombia', 0),
+        ('Filtrado Brasil', 'filtrado', 'Brasil', 0),
+        ('Muffin', 'pasteleria', NULL, 0);
+      INSERT INTO pedidos (mesa, cliente, estado, total, creado_en) VALUES
+        ('4', 'a', 'ENTREGADO', 0, '2026-12-01T12:00:00Z'),
+        ('5', 'b', 'PENDIENTE', 0, '2026-12-10T12:00:00Z'),
+        ('6', 'c', 'CANCELADO', 0, '2026-12-10T12:00:00Z');
+      INSERT INTO pedido_items (pedido_id, producto_id, cantidad, precio_unitario) VALUES
+        (1, 1, 2, 7360), (1, 3, 1, 2500),
+        (2, 1, 1, 7360), (2, 2, 3, 4000),
+        (3, 1, 10, 7360);
+    `);
+  });
 
-      const mutRes = await request(app)
-        .post('/graphql')
-        .send({
-          query: `
-            mutation {
-              cambiarRol(input: { usuarioId: "2", nuevoRol: ADMIN }) {
-                id
-              }
-            }
-          `,
-        });
+  it('CA-34.1: suma unidades y facturado por origen, sin cancelados ni pastelería', async () => {
+    const r = await enviar(REPORTE, {}, admin());
 
-      expect(mutRes.body.errors).toBeDefined();
-      expect(mutRes.body.errors.length).toBeGreaterThan(0);
-    });
+    expect(r.body.errors).toBeUndefined();
+    expect(r.body.data.reportePorOrigen).toEqual([
+      { origen: 'Brasil', unidades: 3, facturado: 12000 },
+      { origen: 'Colombia', unidades: 3, facturado: 22080 },
+    ]);
+  });
 
-    it('impide quitar el rol al último administrador del sistema', async () => {
-      vi.spyOn(adminService, 'cambiarRolService').mockRejectedValue(
-        new Error(
-          'No se puede quitar el rol de administrador si es el único administrador del sistema'
-        )
-      );
+  it('CA-34.2: filtra por rango de fechas', async () => {
+    const r = await enviar(REPORTE, { desde: '2026-12-05', hasta: '2026-12-31' }, admin());
 
-      const respuesta = await request(app)
-        .post('/graphql')
-        .send({
-          query: `
-            mutation {
-              cambiarRol(input: { usuarioId: "1", nuevoRol: CLIENTE }) {
-                id
-              }
-            }
-          `,
-        });
+    expect(r.body.data.reportePorOrigen).toEqual([
+      { origen: 'Brasil', unidades: 3, facturado: 12000 },
+      { origen: 'Colombia', unidades: 1, facturado: 7360 },
+    ]);
+  });
 
-      expect(respuesta.body.errors).toBeDefined();
-      expect(respuesta.body.errors.length).toBeGreaterThan(0);
-    });
+  it('CA-34.3: una fecha inválida → BAD_USER_INPUT', async () => {
+    const r = await enviar(REPORTE, { desde: 'ayer' }, admin());
+    expect(r.body.errors[0].extensions.code).toBe('BAD_USER_INPUT');
+  });
 
-    it('devuelve reportePorOrigen y probarConexion', async () => {
-      vi.spyOn(adminService, 'obtenerReportePorOrigen').mockResolvedValue([
-        {
-          origen: 'Colombia',
-          totalResenas: 5,
-          promedioCalificacion: 4.8,
-          totalProductos: 3,
-        },
-      ]);
-      vi.spyOn(adminService, 'verificarConexion').mockResolvedValue({
-        ok: true,
-        servicio: 'postgresql',
-        mensaje: 'Conexión a la base de datos operativa',
-        latenciaMs: 9,
-        verificadoEn: '2026-12-04T10:15:00.000Z',
-      });
+  it('solo ADMIN puede ver el reporte', async () => {
+    const r = await enviar(REPORTE, {}, barista());
+    expect(r.body.errors[0].extensions.code).toBe('FORBIDDEN');
+  });
+});
 
-      const repRes = await request(app)
-        .post('/graphql')
-        .send({
-          query: `
-            query {
-              reportePorOrigen(origen: "Colombia") {
-                origen
-                totalResenas
-                promedioCalificacion
-                totalProductos
-              }
-            }
-          `,
-        });
+describe('probarConexion (falla 20)', () => {
+  // El proceso falso termina recién después de que el servicio lo creó.
+  function procesoQueTermina(codigo: number) {
+    return () => {
+      const proceso = new EventEmitter();
+      setTimeout(() => proceso.emit('close', codigo), 0);
+      return proceso as ReturnType<typeof spawn>;
+    };
+  }
 
-      expect(repRes.status).toBe(200);
-      expect(repRes.body.errors).toBeUndefined();
-      expect(repRes.body.data.reportePorOrigen).toEqual([
-        {
-          origen: 'Colombia',
-          totalResenas: 5,
-          promedioCalificacion: 4.8,
-          totalProductos: 3,
-        },
-      ]);
+  it('CA-35.1: con un host permitido ejecuta ping sin shell y devuelve true', async () => {
+    vi.mocked(spawn).mockImplementation(procesoQueTermina(0));
 
-      const connRes = await request(app)
-        .post('/graphql')
-        .send({
-          query: `
-            query {
-              probarConexion {
-                ok
-                servicio
-                mensaje
-              }
-            }
-          `,
-        });
+    const r = await enviar(PROBAR, { host: 'db' }, admin());
 
-      expect(connRes.status).toBe(200);
-      expect(connRes.body.errors).toBeUndefined();
-      expect(connRes.body.data.probarConexion).toMatchObject({
-        ok: true,
-        servicio: 'postgresql',
-      });
-    });
+    expect(r.body.errors).toBeUndefined();
+    expect(r.body.data.probarConexion).toBe(true);
+    expect(spawn).toHaveBeenCalledWith('ping', ['-c', '1', 'db'], expect.objectContaining({ shell: false }));
+  });
+
+  it('CA-35.1: devuelve false si el ping falla', async () => {
+    vi.mocked(spawn).mockImplementation(procesoQueTermina(1));
+    const r = await enviar(PROBAR, { host: 'localhost' }, admin());
+    expect(r.body.data.probarConexion).toBe(false);
+  });
+
+  it('CA-35.2: un host fuera de la lista blanca → BAD_USER_INPUT sin ejecutar nada', async () => {
+    const r = await enviar(PROBAR, { host: '8.8.8.8; cat /etc/passwd' }, admin());
+
+    expect(r.body.errors[0].extensions.code).toBe('BAD_USER_INPUT');
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it('solo ADMIN puede probar la conexión', async () => {
+    const r = await enviar(PROBAR, { host: 'db' }, barista());
+    expect(r.body.errors[0].extensions.code).toBe('FORBIDDEN');
+    expect(spawn).not.toHaveBeenCalled();
   });
 });

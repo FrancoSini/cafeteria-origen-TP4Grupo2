@@ -1,6 +1,15 @@
-import { GraphQLError } from 'graphql';
+import { z } from 'zod';
+
 import * as db from '../db';
 import type { ContextoGraphql } from '../graphql/contexto';
+import {
+  errorDeZod,
+  errorEntrada,
+  errorNoEncontrado,
+  errorSinPermiso,
+  errorSinSesion,
+} from '../graphql/errores';
+import { hacerPing, hostPermitido } from './conexion.service';
 
 const ROLES_VALIDOS = ['ADMIN', 'BARISTA', 'MOZO', 'CLIENTE'] as const;
 
@@ -14,213 +23,142 @@ export interface UsuarioAdminDto {
 
 export interface ReporteOrigenDto {
   origen: string;
-  totalResenas: number;
-  promedioCalificacion: number;
-  totalProductos: number;
+  unidades: number;
+  facturado: number;
 }
 
-export interface EstadoConexionDto {
-  ok: boolean;
-  servicio: string;
-  mensaje: string;
-  latenciaMs: number | null;
-  verificadoEn: string;
+interface FilaUsuario {
+  id: number;
+  username: string;
+  rol: string;
 }
 
-export interface ListarUsuariosArgs {
-  rol?: RolGraphql | null;
+function normalizarRol(rolDb: string): RolGraphql {
+  const upper = rolDb.trim().toUpperCase();
+  return (ROLES_VALIDOS as readonly string[]).includes(upper) ? (upper as RolGraphql) : 'CLIENTE';
 }
 
-export interface CambiarRolInput {
-  usuarioId: string;
-  nuevoRol: RolGraphql;
+function aDto(fila: FilaUsuario): UsuarioAdminDto {
+  return { id: String(fila.id), usuario: fila.username, rol: normalizarRol(fila.rol) };
 }
 
-export interface ReportePorOrigenArgs {
-  origen?: string | null;
-}
-
-function normalizarRolGraphql(rolDb: unknown): RolGraphql {
-  const upper = String(rolDb ?? 'CLIENTE').trim().toUpperCase();
-  if ((ROLES_VALIDOS as readonly string[]).includes(upper)) {
-    return upper as RolGraphql;
+/** Falla 30: el rol se controla en cada resolver sensible, no en el front. */
+export function exigirAdmin(contexto: ContextoGraphql): { id: number } {
+  if (!contexto.usuario) {
+    throw errorSinSesion();
   }
-  return 'CLIENTE';
+  if (contexto.usuario.rol.toLowerCase() !== 'admin') {
+    throw errorSinPermiso('No tenés permisos de administrador.');
+  }
+  return { id: Number(contexto.usuario.id) };
 }
 
-export function exigirAdmin(contexto: ContextoGraphql): {
-  id: string;
-  rol: 'admin';
-} {
-  const usuario = contexto.usuario as
-    | { id?: string | number; rol?: string }
-    | null
-    | undefined;
-
-  if (!usuario) {
-    throw new GraphQLError('Debés iniciar sesión para realizar esta acción', {
-      extensions: { code: 'UNAUTHENTICATED' },
-    });
-  }
-
-  if (String(usuario.rol ?? '').toLowerCase() !== 'admin') {
-    throw new GraphQLError('No tenés permisos de administrador', {
-      extensions: { code: 'FORBIDDEN' },
-    });
-  }
-
-  return {
-    id: String(usuario.id ?? ''),
-    rol: 'admin',
-  };
-}
-
-export async function listarUsuariosService(
-  args: ListarUsuariosArgs = {},
-  contexto: ContextoGraphql
-): Promise<UsuarioAdminDto[]> {
+export async function listarUsuariosService(contexto: ContextoGraphql): Promise<UsuarioAdminDto[]> {
   exigirAdmin(contexto);
-
-  const valores: unknown[] = [];
-  let where = '';
-
-  if (args.rol) {
-    valores.push(String(args.rol).toLowerCase());
-    where = 'WHERE LOWER(rol) = $1';
-  }
-
-  const sql = `
-    SELECT id, usuario, rol
-    FROM usuarios
-    ${where}
-    ORDER BY id ASC
-  `;
-
-  const resultado = await db.query(sql, valores);
-
-  return resultado.rows.map((fila: Record<string, unknown>) => ({
-    id: String(fila.id),
-    usuario: String(fila.usuario),
-    rol: normalizarRolGraphql(fila.rol),
-  }));
+  // Nunca se selecciona la columna password.
+  const { rows } = await db.query<FilaUsuario>('SELECT id, username, rol FROM usuarios ORDER BY id');
+  return rows.map(aDto);
 }
+
+const cambiarRolSchema = z.object({
+  usuarioId: z.string().regex(/^\d+$/, 'El id de usuario no es válido.').transform(Number),
+  rol: z.enum(ROLES_VALIDOS, { message: 'El rol indicado no es válido.' }),
+});
 
 export async function cambiarRolService(
-  input: CambiarRolInput,
+  input: { usuarioId: string; rol: string },
   contexto: ContextoGraphql
 ): Promise<UsuarioAdminDto> {
-  exigirAdmin(contexto);
+  const yo = exigirAdmin(contexto);
 
-  const usuarioIdNum = Number(input.usuarioId);
-  if (!Number.isInteger(usuarioIdNum) || usuarioIdNum <= 0) {
-    throw new GraphQLError('El usuarioId indicado no es válido', {
-      extensions: { code: 'BAD_USER_INPUT' },
-    });
+  const parsed = cambiarRolSchema.safeParse(input);
+  if (!parsed.success) throw errorDeZod(parsed.error);
+  const { usuarioId, rol } = parsed.data;
+
+  // Falla 19 del TP4: nadie puede cambiarse su propio rol.
+  if (usuarioId === yo.id) {
+    throw errorSinPermiso('No podés cambiar tu propio rol.');
   }
 
-  const nuevoRolUpper = String(input.nuevoRol ?? '').toUpperCase();
-  if (!(ROLES_VALIDOS as readonly string[]).includes(nuevoRolUpper)) {
-    throw new GraphQLError('El rol indicado no es válido', {
-      extensions: { code: 'BAD_USER_INPUT' },
-    });
-  }
-
-  const actualRes = await db.query(
-    'SELECT id, usuario, rol FROM usuarios WHERE id = $1',
-    [usuarioIdNum]
+  const { rows: actuales } = await db.query<FilaUsuario>(
+    'SELECT id, username, rol FROM usuarios WHERE id = $1',
+    [usuarioId]
   );
-
-  if (actualRes.rows.length === 0) {
-    throw new GraphQLError('Usuario no encontrado', {
-      extensions: { code: 'NOT_FOUND' },
-    });
+  const objetivo = actuales[0];
+  if (!objetivo) {
+    throw errorNoEncontrado('Usuario no encontrado.');
   }
 
-  const usuarioObjetivo = actualRes.rows[0] as Record<string, unknown>;
-  const rolActualDb = String(usuarioObjetivo.rol ?? '').toLowerCase();
-  const nuevoRolDb = nuevoRolUpper.toLowerCase();
-
-  if (rolActualDb === 'admin' && nuevoRolDb !== 'admin') {
-    const adminsRes = await db.query(
+  if (objetivo.rol.toLowerCase() === 'admin' && rol !== 'ADMIN') {
+    const { rows } = await db.query<{ total: number }>(
       "SELECT COUNT(*)::int AS total FROM usuarios WHERE LOWER(rol) = 'admin'"
     );
-    const totalAdmins = Number(adminsRes.rows[0]?.total ?? 0);
-
-    if (totalAdmins <= 1) {
-      throw new GraphQLError(
-        'No se puede quitar el rol de administrador si es el único administrador del sistema',
-        {
-          extensions: { code: 'BAD_USER_INPUT' },
-        }
-      );
+    if (Number(rows[0]?.total ?? 0) <= 1) {
+      throw errorEntrada('No se puede quitar el rol al único administrador.');
     }
   }
 
-  const updateRes = await db.query(
-    'UPDATE usuarios SET rol = $1 WHERE id = $2 RETURNING id, usuario, rol',
-    [nuevoRolDb, usuarioIdNum]
+  const { rows } = await db.query<FilaUsuario>(
+    'UPDATE usuarios SET rol = $1 WHERE id = $2 RETURNING id, username, rol',
+    [rol.toLowerCase(), usuarioId]
   );
-
-  const actualizado = updateRes.rows[0] as Record<string, unknown>;
-
-  return {
-    id: String(actualizado.id),
-    usuario: String(actualizado.usuario),
-    rol: normalizarRolGraphql(actualizado.rol),
-  };
+  return aDto(rows[0]);
 }
 
+const fechaOpcional = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)), 'La fecha debe tener formato ISO 8601 (AAAA-MM-DD).')
+  .nullish();
+
+const reporteSchema = z.object({ desde: fechaOpcional, hasta: fechaOpcional });
+
 export async function obtenerReportePorOrigen(
-  args: ReportePorOrigenArgs = {},
+  args: { desde?: string | null; hasta?: string | null },
   contexto: ContextoGraphql
 ): Promise<ReporteOrigenDto[]> {
   exigirAdmin(contexto);
 
-  const valores: unknown[] = [];
-  let where = "WHERE p.origen IS NOT NULL AND TRIM(p.origen) <> ''";
+  const parsed = reporteSchema.safeParse(args);
+  if (!parsed.success) throw errorDeZod(parsed.error);
 
-  if (args.origen?.trim()) {
-    valores.push(args.origen.trim());
-    where += ' AND LOWER(p.origen) = LOWER($1)';
-  }
+  // `hasta` es inclusivo: se toma hasta el final de ese día.
+  const desde = parsed.data.desde ? new Date(parsed.data.desde) : null;
+  const hasta = parsed.data.hasta ? new Date(Date.parse(parsed.data.hasta) + 24 * 60 * 60 * 1000) : null;
 
-  const sql = `
-    SELECT
-      p.origen AS origen,
-      COUNT(DISTINCT p.id)::int AS total_productos,
-      COUNT(c.id)::int AS total_resenas,
-      COALESCE(ROUND(AVG(c.calificacion)::numeric, 2), 0)::float AS promedio_calificacion
-    FROM productos p
-    LEFT JOIN comentarios c ON c.producto_id = p.id
-    ${where}
-    GROUP BY p.origen
-    ORDER BY total_resenas DESC, p.origen ASC
-  `;
+  const { rows } = await db.query<{ origen: string; unidades: number | string; facturado: number | string }>(
+    `SELECT pr.variedad AS origen,
+            SUM(pi.cantidad)::int AS unidades,
+            ROUND(SUM(pi.cantidad * pi.precio_unitario))::int AS facturado
+       FROM pedido_items pi
+       JOIN productos pr ON pr.id = pi.producto_id
+       JOIN pedidos pe ON pe.id = pi.pedido_id
+      WHERE pr.variedad IS NOT NULL
+        AND UPPER(pe.estado) <> 'CANCELADO'
+        AND ($1::timestamptz IS NULL OR pe.creado_en >= $1)
+        AND ($2::timestamptz IS NULL OR pe.creado_en < $2)
+      GROUP BY pr.variedad
+      ORDER BY pr.variedad`,
+    [desde, hasta]
+  );
 
-  const resultado = await db.query(sql, valores);
-
-  return resultado.rows.map((fila: Record<string, unknown>) => ({
-    origen: String(fila.origen),
-    totalResenas: Number(fila.total_resenas ?? 0),
-    promedioCalificacion: Number(fila.promedio_calificacion ?? 0),
-    totalProductos: Number(fila.total_productos ?? 0),
+  return rows.map((f) => ({
+    origen: f.origen,
+    unidades: Number(f.unidades),
+    facturado: Number(f.facturado),
   }));
 }
 
-export async function verificarConexion(
-  contexto: ContextoGraphql
-): Promise<EstadoConexionDto> {
+const hostSchema = z.string().trim().min(1, 'Indicá un host.').max(255, 'El host es demasiado largo.');
+
+export async function probarConexionService(host: string, contexto: ContextoGraphql): Promise<boolean> {
   exigirAdmin(contexto);
 
-  const inicio = Date.now();
-  await db.query('SELECT 1 AS ok');
-  const latenciaMs = Date.now() - inicio;
+  const parsed = hostSchema.safeParse(host);
+  if (!parsed.success) throw errorDeZod(parsed.error);
 
-  return {
-    ok: true,
-    servicio: 'postgresql',
-    mensaje: 'Conexión a la base de datos operativa',
-    latenciaMs,
-    verificadoEn: new Date().toISOString(),
-  };
+  // El mensaje no repite el host recibido (no refleja la entrada del usuario).
+  if (!hostPermitido(parsed.data)) {
+    throw errorEntrada('Host no permitido.');
+  }
+  return hacerPing(parsed.data);
 }
