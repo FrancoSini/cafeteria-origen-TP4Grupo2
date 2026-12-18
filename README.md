@@ -24,7 +24,11 @@ del TP4 se conservan, y se agregan las defensas propias de GraphQL (fallas 25 a 
 
 Requisitos: **Docker Desktop** (o Docker Engine + Compose v2) y **Node 20+** para los tests.
 
+La primera vez hay que crear el `.env` (Docker lo exige: la base usa un usuario propio y
+contraseña, falla 24) y cambiar `DB_PASSWORD` y `SESSION_SECRET` por valores propios:
+
 ```bash
+cp .env.example .env                # PowerShell: Copy-Item .env.example .env
 docker compose up -d --build
 ```
 
