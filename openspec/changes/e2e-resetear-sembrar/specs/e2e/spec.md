@@ -28,3 +28,9 @@
 - **GIVEN** un pedido PENDIENTE de la mesa 4
 - **WHEN** la barista inicia sesión, abre la cola de la barra y lo avanza dos veces
 - **THEN** ve los ítems y la mesa en la cola, y el pedido termina en LISTO
+
+### Requirement: CA-82 - El id de una mesa es su número
+El front y la consigna usan `mesaId: 4` para "la mesa 4". Detectado por el E2E: después de `resetear`, la secuencia de `mesas.id` sigue contando y la mesa 4 pasaba a tener id 16.
+#### Scenario: CA-82.1 - Después de resetear y sembrar
+- **GIVEN** que se ejecutó `resetear` y `sembrar` dos veces
+- **THEN** la mesa con `numero` 4 tiene `id` 4, y `crearPedido` con `mesaId: 4` la usa
