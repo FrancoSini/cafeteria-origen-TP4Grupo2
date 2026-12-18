@@ -6,7 +6,7 @@ import { obtenerSesion } from '../middleware/sesion';
 import {
   buscarProductosPorIds,
   crearDataLoaders,
-} from './dataloaders';
+} from './loaders';
 
 export function crearContexto(
   req: Request,

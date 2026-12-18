@@ -1,15 +1,12 @@
-import { z } from 'zod';
-
+/**
+ * Administración: usuarios, reporte por origen y prueba de conexión.
+ *
+ * Reciben datos ya validados por el resolver (que también controla el rol).
+ * Acá quedan las reglas de negocio y el SQL parametrizado.
+ */
 import * as db from '../db';
-import type { ContextoGraphql } from '../graphql/contexto';
-import {
-  errorDeZod,
-  errorEntrada,
-  errorNoEncontrado,
-  errorSinPermiso,
-  errorSinSesion,
-} from '../graphql/errores';
 import { hacerPing, hostPermitido } from './conexion.service';
+import { ErrorDominio } from './errores';
 
 const ROLES_VALIDOS = ['ADMIN', 'BARISTA', 'MOZO', 'CLIENTE'] as const;
 
@@ -42,42 +39,19 @@ function aDto(fila: FilaUsuario): UsuarioAdminDto {
   return { id: String(fila.id), usuario: fila.username, rol: normalizarRol(fila.rol) };
 }
 
-/** Falla 30: el rol se controla en cada resolver sensible, no en el front. */
-export function exigirAdmin(contexto: ContextoGraphql): { id: number } {
-  if (!contexto.usuario) {
-    throw errorSinSesion();
-  }
-  if (contexto.usuario.rol.toLowerCase() !== 'admin') {
-    throw errorSinPermiso('No tenés permisos de administrador.');
-  }
-  return { id: Number(contexto.usuario.id) };
-}
-
-export async function listarUsuariosService(contexto: ContextoGraphql): Promise<UsuarioAdminDto[]> {
-  exigirAdmin(contexto);
+export async function listarUsuarios(): Promise<UsuarioAdminDto[]> {
   // Nunca se selecciona la columna password.
   const { rows } = await db.query<FilaUsuario>('SELECT id, username, rol FROM usuarios ORDER BY id');
   return rows.map(aDto);
 }
 
-const cambiarRolSchema = z.object({
-  usuarioId: z.string().regex(/^\d+$/, 'El id de usuario no es válido.').transform(Number),
-  rol: z.enum(ROLES_VALIDOS, { message: 'El rol indicado no es válido.' }),
-});
-
-export async function cambiarRolService(
-  input: { usuarioId: string; rol: string },
-  contexto: ContextoGraphql
+export async function cambiarRol(
+  adminId: number,
+  { usuarioId, rol }: { usuarioId: number; rol: RolGraphql }
 ): Promise<UsuarioAdminDto> {
-  const yo = exigirAdmin(contexto);
-
-  const parsed = cambiarRolSchema.safeParse(input);
-  if (!parsed.success) throw errorDeZod(parsed.error);
-  const { usuarioId, rol } = parsed.data;
-
   // Falla 19 del TP4: nadie puede cambiarse su propio rol.
-  if (usuarioId === yo.id) {
-    throw errorSinPermiso('No podés cambiar tu propio rol.');
+  if (usuarioId === adminId) {
+    throw new ErrorDominio('PROHIBIDO', 'No podés cambiar tu propio rol.');
   }
 
   const { rows: actuales } = await db.query<FilaUsuario>(
@@ -86,7 +60,7 @@ export async function cambiarRolService(
   );
   const objetivo = actuales[0];
   if (!objetivo) {
-    throw errorNoEncontrado('Usuario no encontrado.');
+    throw new ErrorDominio('NO_ENCONTRADO', 'Usuario no encontrado.');
   }
 
   if (objetivo.rol.toLowerCase() === 'admin' && rol !== 'ADMIN') {
@@ -94,7 +68,7 @@ export async function cambiarRolService(
       "SELECT COUNT(*)::int AS total FROM usuarios WHERE LOWER(rol) = 'admin'"
     );
     if (Number(rows[0]?.total ?? 0) <= 1) {
-      throw errorEntrada('No se puede quitar el rol al único administrador.');
+      throw new ErrorDominio('ENTRADA_INVALIDA', 'No se puede quitar el rol al único administrador.');
     }
   }
 
@@ -105,25 +79,16 @@ export async function cambiarRolService(
   return aDto(rows[0]);
 }
 
-const fechaOpcional = z
-  .string()
-  .refine((v) => !Number.isNaN(Date.parse(v)), 'La fecha debe tener formato ISO 8601 (AAAA-MM-DD).')
-  .nullish();
-
-const reporteSchema = z.object({ desde: fechaOpcional, hasta: fechaOpcional });
-
-export async function obtenerReportePorOrigen(
-  args: { desde?: string | null; hasta?: string | null },
-  contexto: ContextoGraphql
-): Promise<ReporteOrigenDto[]> {
-  exigirAdmin(contexto);
-
-  const parsed = reporteSchema.safeParse(args);
-  if (!parsed.success) throw errorDeZod(parsed.error);
-
+export async function obtenerReportePorOrigen({
+  desde,
+  hasta,
+}: {
+  desde?: string | null;
+  hasta?: string | null;
+}): Promise<ReporteOrigenDto[]> {
   // `hasta` es inclusivo: se toma hasta el final de ese día.
-  const desde = parsed.data.desde ? new Date(parsed.data.desde) : null;
-  const hasta = parsed.data.hasta ? new Date(Date.parse(parsed.data.hasta) + 24 * 60 * 60 * 1000) : null;
+  const inicio = desde ? new Date(desde) : null;
+  const fin = hasta ? new Date(Date.parse(hasta) + 24 * 60 * 60 * 1000) : null;
 
   const { rows } = await db.query<{ origen: string; unidades: number | string; facturado: number | string }>(
     `SELECT pr.variedad AS origen,
@@ -138,7 +103,7 @@ export async function obtenerReportePorOrigen(
         AND ($2::timestamptz IS NULL OR pe.creado_en < $2)
       GROUP BY pr.variedad
       ORDER BY pr.variedad`,
-    [desde, hasta]
+    [inicio, fin]
   );
 
   return rows.map((f) => ({
@@ -148,17 +113,10 @@ export async function obtenerReportePorOrigen(
   }));
 }
 
-const hostSchema = z.string().trim().min(1, 'Indicá un host.').max(255, 'El host es demasiado largo.');
-
-export async function probarConexionService(host: string, contexto: ContextoGraphql): Promise<boolean> {
-  exigirAdmin(contexto);
-
-  const parsed = hostSchema.safeParse(host);
-  if (!parsed.success) throw errorDeZod(parsed.error);
-
-  // El mensaje no repite el host recibido (no refleja la entrada del usuario).
-  if (!hostPermitido(parsed.data)) {
-    throw errorEntrada('Host no permitido.');
+export async function probarConexion(host: string): Promise<boolean> {
+  // Falla 20: solo hosts de la lista blanca. El mensaje no repite el host recibido.
+  if (!hostPermitido(host)) {
+    throw new ErrorDominio('ENTRADA_INVALIDA', 'Host no permitido.');
   }
-  return hacerPing(parsed.data);
+  return hacerPing(host);
 }
