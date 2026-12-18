@@ -212,6 +212,39 @@ La función `formatearErrorGraphql()` reemplaza los mensajes de errores de valid
 
 ---
 
+## Entrada 7 — Revisión de la vulnerabilidad 31 y de los errores internos
+
+**Herramienta:** Claude Code (Claude Opus 5.5).
+
+**Qué se solicitó:**
+
+Revisar la parte de Mateo (base de GraphQL, sesiones, fallas 25 y 31) contra la consigna, corregir lo que faltara y explicar los cambios.
+
+**Qué devolvió:**
+
+Encontró que la corrección anterior de la falla 31 (Entrada 6) estaba incompleta. En producción, los errores de **variables** seguían sugiriendo valores de enums (`Did you mean the enum value "PENDIENTE"?`) y campos de inputs (`Did you mean "mesa"?`). También vio que un error de PostgreSQL llegaba al cliente con su SQL.
+
+**Qué estaba mal o era inseguro:**
+
+- La Entrada 6 se dio por terminada porque su test pasaba, pero ese test solo cubría el campo inexistente (`GRAPHQL_VALIDATION_FAILED`).
+- `formatError` devolvía los errores internos tal cual.
+- Ninguna pantalla enviaba `x-csrf-token`, así que la barista recibía 403 en la cola de la barra.
+
+**Cómo se detectó:**
+
+Con consultas manuales contra la API con `NODE_ENV=production` y con los tests nuevos en rojo `seguridad-esquema-variables.test.ts` y `seguridad-format-error.test.ts` (commit `test: errores seguros y sugerencias en variables (rojo)`).
+
+**Cómo se corrigió:**
+
+Spec `openspec/changes/seguridad-errores-y-cliente` (CA-20 a CA-24), tests en rojo y luego `formatearErrorGraphql` en verde. Además: `csrfPrevention` explícito, rechazo CSRF con formato GraphQL y el cliente único `public/js/graphql.js`.
+
+**Lo que revisamos nosotros:**
+
+<!-- Mateo: completar con tu revisión. Por ejemplo, si estás de acuerdo con ocultar
+     los mensajes de variables en producción o si preferís otro texto. -->
+
+---
+
 ## Resultados de las verificaciones
 
 - GraphQL: 26/26 tests aprobados en la última ejecución.
