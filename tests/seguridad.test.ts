@@ -199,7 +199,7 @@ describe('Seguridad · Inyección SQL', () => {
     );
     const pedidos: Pedido[] = res.body.pedidos || [];
 
-    const otrasMesas = pedidos.filter((p) => !String(p.mesa).includes("' OR '1'='1"));
+    const otrasMesas = pedidos.filter((p) => !String(p.mesa_id).includes("' OR '1'='1"));
     assert.equal(
       otrasMesas.length,
       0,
