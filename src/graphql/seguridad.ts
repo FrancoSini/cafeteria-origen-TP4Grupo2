@@ -1,15 +1,30 @@
+import type { ApolloServerPlugin } from '@apollo/server';
 import {
   GraphQLError,
   Kind,
-  parse,
   type DocumentNode,
+  type FragmentDefinitionNode,
   type GraphQLFormattedError,
+  type GraphQLNamedType,
+  type GraphQLObjectType,
+  type GraphQLOutputType,
+  type GraphQLSchema,
+  type OperationDefinitionNode,
   type SelectionSetNode,
   type ValueNode,
 } from 'graphql';
 
-const MAX_PROFUNDIDAD_DEFAULT = 6;
-const MAX_COSTO_DEFAULT = 100;
+/** Falla 26: alias por operación. */
+export const MAX_ALIAS = 10;
+/** Falla 27: profundidad máxima (el campo raíz cuenta 1). */
+export const MAX_PROFUNDIDAD = 6;
+/** Falla 28: costo máximo por operación. */
+/** Máximo que aceptan los argumentos limit de las listas (igual que en Zod). */
+export const MAX_LIMIT_LISTA = 100;
+
+export const MAX_COSTO = 20_000;
+/** Multiplicador de una lista que no indica `limit`. */
+const FACTOR_LISTA_SIN_LIMIT = 10;
 
 export function introspeccionHabilitada(): boolean {
   return process.env.NODE_ENV !== 'production';
@@ -90,149 +105,152 @@ export function formatearErrorGraphql(
   };
 }
 
-function extraerEnteroLiteral(valor?: ValueNode): number | null {
-  if (!valor) return null;
-  if (valor.kind === Kind.INT) {
-    const n = Number(valor.value);
-    return Number.isFinite(n) ? n : null;
+/* =============================================================================
+   Límites por operación (fallas 26, 27 y 28)
+   -----------------------------------------------------------------------------
+   Se analiza el documento ANTES de ejecutar cualquier resolver. Los fragmentos
+   (con nombre e inline) se recorren igual que los campos, para que no sirvan
+   para esconder profundidad ni alias.
+   ============================================================================= */
+
+export interface AnalisisConsulta {
+  alias: number;
+  profundidad: number;
+  costo: number;
+}
+
+type Variables = Record<string, unknown> | undefined;
+
+function valorEntero(valor: ValueNode, variables: Variables): number | null {
+  if (valor.kind === Kind.INT) return Number(valor.value);
+  if (valor.kind === Kind.VARIABLE) {
+    const v = variables?.[valor.name.value];
+    return typeof v === 'number' && Number.isInteger(v) ? v : null;
   }
   return null;
 }
 
-function calcularProfundidadSelectionSet(
-  selectionSet: SelectionSetNode | undefined,
-  profundidadActual: number
-): number {
-  if (!selectionSet) return profundidadActual;
+/*
+ * Leemos los tipos por su nombre ("[Pedido!]!") en lugar de usar isListType o
+ * isObjectType. Esas funciones usan instanceof, y en Vitest el paquete graphql
+ * se carga dos veces (ESM y CJS): con instanceof el plugin fallaría en los
+ * tests. El nombre del tipo dice lo mismo y no depende de qué copia se cargó.
+ */
+function esLista(tipo: GraphQLOutputType): boolean {
+  return String(tipo).replace(/!$/, '').startsWith('[');
+}
 
-  let maxAlcanzada = profundidadActual;
+function tipoObjeto(
+  schema: GraphQLSchema,
+  tipo: GraphQLNamedType | GraphQLOutputType | null | undefined
+): GraphQLObjectType | null {
+  if (!tipo) return null;
+  const nombre = String(tipo).replace(/[[\]!]/g, '');
+  const encontrado = schema.getType(nombre);
+  return encontrado && 'getInterfaces' in encontrado && 'getFields' in encontrado
+    ? (encontrado as GraphQLObjectType)
+    : null;
+}
 
-  for (const seleccion of selectionSet.selections) {
-    if (seleccion.kind === Kind.FIELD) {
-      if (seleccion.name.value.startsWith('__')) continue;
-      const sigProfundidad = profundidadActual + 1;
-      if (sigProfundidad > maxAlcanzada) {
-        maxAlcanzada = sigProfundidad;
-      }
-      const profundaHija = calcularProfundidadSelectionSet(
-        seleccion.selectionSet,
-        sigProfundidad
-      );
-      if (profundaHija > maxAlcanzada) {
-        maxAlcanzada = profundaHija;
-      }
-    } else if (
-      seleccion.kind === Kind.INLINE_FRAGMENT ||
-      seleccion.kind === Kind.FRAGMENT_SPREAD
-    ) {
-      if (seleccion.kind === Kind.INLINE_FRAGMENT) {
-        const profundaFrag = calcularProfundidadSelectionSet(
-          seleccion.selectionSet,
-          profundidadActual
-        );
-        if (profundaFrag > maxAlcanzada) {
-          maxAlcanzada = profundaFrag;
+export function analizarOperacion(
+  schema: GraphQLSchema,
+  operacion: OperationDefinitionNode,
+  fragmentos: ReadonlyMap<string, FragmentDefinitionNode>,
+  variables?: Variables
+): AnalisisConsulta {
+  const resultado: AnalisisConsulta = { alias: 0, profundidad: 0, costo: 0 };
+
+  const raiz =
+    operacion.operation === 'mutation' ? schema.getMutationType() : schema.getQueryType();
+
+  function recorrer(
+    seleccion: SelectionSetNode,
+    tipo: GraphQLObjectType | null | undefined,
+    profundidad: number,
+    multiplicador: number,
+    visitados: ReadonlySet<string>
+  ): void {
+    for (const nodo of seleccion.selections) {
+      if (nodo.kind === Kind.FIELD) {
+        if (nodo.name.value.startsWith('__')) continue;
+        if (nodo.alias) resultado.alias++;
+
+        const nivel = profundidad + 1;
+        resultado.profundidad = Math.max(resultado.profundidad, nivel);
+        resultado.costo += multiplicador;
+
+        const definicion = tipo?.getFields()[nodo.name.value];
+        if (!nodo.selectionSet || !definicion) continue;
+
+        let factor = 1;
+        if (esLista(definicion.type)) {
+          const limit = nodo.arguments?.find((a) => a.name.value === 'limit');
+          // Un limit fuera de rango lo rechaza el resolver con BAD_USER_INPUT, que es
+          // un mensaje más útil; para el costo se cuenta como el máximo permitido.
+          const pedido = limit ? valorEntero(limit.value, variables) : null;
+          factor = pedido ? Math.min(pedido, MAX_LIMIT_LISTA) : FACTOR_LISTA_SIN_LIMIT;
         }
-      }
-    }
-  }
-
-  return maxAlcanzada;
-}
-
-export function validarProfundidadConsulta(
-  documento: DocumentNode,
-  maxProfundidad = MAX_PROFUNDIDAD_DEFAULT
-): void {
-  for (const definicion of documento.definitions) {
-    if (definicion.kind === Kind.OPERATION_DEFINITION) {
-      const profundidad = calcularProfundidadSelectionSet(
-        definicion.selectionSet,
-        0
-      );
-      if (profundidad > maxProfundidad) {
-        throw new GraphQLError(
-          `La consulta excede la profundidad máxima permitida (${maxProfundidad}).`,
-          {
-            extensions: {
-              code: 'BAD_USER_INPUT',
-            },
-          }
+        recorrer(
+          nodo.selectionSet,
+          tipoObjeto(schema, definicion.type),
+          nivel,
+          Math.min(multiplicador * factor, MAX_COSTO * 10),
+          visitados
+        );
+      } else if (nodo.kind === Kind.INLINE_FRAGMENT) {
+        const condicion = nodo.typeCondition ? schema.getType(nodo.typeCondition.name.value) : tipo;
+        recorrer(nodo.selectionSet, tipoObjeto(schema, condicion) ?? tipo, profundidad, multiplicador, visitados);
+      } else {
+        const nombre = nodo.name.value;
+        const fragmento = fragmentos.get(nombre);
+        if (!fragmento || visitados.has(nombre)) continue;
+        const condicion = schema.getType(fragmento.typeCondition.name.value);
+        recorrer(
+          fragmento.selectionSet,
+          tipoObjeto(schema, condicion) ?? tipo,
+          profundidad,
+          multiplicador,
+          new Set([...visitados, nombre])
         );
       }
     }
   }
+
+  recorrer(operacion.selectionSet, raiz, 0, 1, new Set());
+  return resultado;
 }
 
-function calcularCostoSelectionSet(
-  selectionSet: SelectionSetNode | undefined,
-  multiplicador: number
-): number {
-  if (!selectionSet) return 0;
+function errorLimite(mensaje: string, code: 'BAD_USER_INPUT' | 'TOO_MANY_REQUESTS'): GraphQLError {
+  return new GraphQLError(mensaje, { extensions: { code, http: { status: 400 } } });
+}
 
-  let costo = 0;
+export function verificarLimites(analisis: AnalisisConsulta): void {
+  if (analisis.alias > MAX_ALIAS) {
+    throw errorLimite(`La consulta usa demasiados alias (máximo ${MAX_ALIAS}).`, 'BAD_USER_INPUT');
+  }
+  if (analisis.profundidad > MAX_PROFUNDIDAD) {
+    throw errorLimite(
+      `La consulta excede la profundidad máxima permitida (${MAX_PROFUNDIDAD}).`,
+      'BAD_USER_INPUT'
+    );
+  }
+  if (analisis.costo > MAX_COSTO) {
+    throw errorLimite('La consulta es demasiado costosa. Pedí menos datos o usá un limit menor.', 'TOO_MANY_REQUESTS');
+  }
+}
 
-  for (const seleccion of selectionSet.selections) {
-    if (seleccion.kind === Kind.FIELD) {
-      if (seleccion.name.value.startsWith('__')) {
-        costo += 1;
-        continue;
-      }
-
-      let multiplicadorCampo = multiplicador;
-      for (const arg of seleccion.arguments ?? []) {
-        if (
-          arg.name.value === 'limit' ||
-          arg.name.value === 'first' ||
-          arg.name.value === 'offset'
-        ) {
-          const val = extraerEnteroLiteral(arg.value);
-          if (val !== null && val > 0) {
-            multiplicadorCampo = Math.min(multiplicadorCampo * val, 10000);
-          }
+/** Plugin de Apollo: corta la operación antes de ejecutar los resolvers. */
+export const pluginLimitesConsulta: ApolloServerPlugin = {
+  async requestDidStart() {
+    return {
+      async didResolveOperation({ document, operation, schema, request }) {
+        if (!operation) return;
+        const fragmentos = new Map<string, FragmentDefinitionNode>();
+        for (const def of (document as DocumentNode).definitions) {
+          if (def.kind === Kind.FRAGMENT_DEFINITION) fragmentos.set(def.name.value, def);
         }
-      }
-
-      const costoCampo = 1 * multiplicadorCampo;
-      costo += costoCampo;
-      costo += calcularCostoSelectionSet(
-        seleccion.selectionSet,
-        multiplicadorCampo
-      );
-    } else if (seleccion.kind === Kind.INLINE_FRAGMENT) {
-      costo += calcularCostoSelectionSet(
-        seleccion.selectionSet,
-        multiplicador
-      );
-    }
-  }
-
-  return costo;
-}
-
-export function validarCostoConsulta(
-  documento: DocumentNode,
-  maxCosto = MAX_COSTO_DEFAULT
-): void {
-  for (const definicion of documento.definitions) {
-    if (definicion.kind === Kind.OPERATION_DEFINITION) {
-      const costo = calcularCostoSelectionSet(definicion.selectionSet, 1);
-      if (costo > maxCosto) {
-        throw new GraphQLError(
-          `La consulta excede el costo máximo permitido (${maxCosto}).`,
-          {
-            extensions: {
-              code: 'BAD_USER_INPUT',
-            },
-          }
-        );
-      }
-    }
-  }
-}
-
-export function validarSeguridadConsultaGraphql(consulta: string): void {
-  const documento = parse(consulta);
-  validarProfundidadConsulta(documento, MAX_PROFUNDIDAD_DEFAULT);
-  validarCostoConsulta(documento, MAX_COSTO_DEFAULT);
-}
+        verificarLimites(analizarOperacion(schema, operation, fragmentos, request.variables));
+      },
+    };
+  },
+};
