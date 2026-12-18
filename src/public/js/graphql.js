@@ -110,6 +110,49 @@
       );
   }
 
+  /**
+   * Sube una imagen del panel. Es la ÚNICA ruta REST que queda en el TP final
+   * (la de imágenes): la consigna la deja fuera de GraphQL. Vive acá
+   * para que este siga siendo el único archivo del front que hace fetch.
+   * @param {string} nombre          Nombre original (el servidor lo descarta).
+   * @param {string} contenidoBase64 Contenido del archivo en base64.
+   * @returns {Promise<{url: string}>}
+   */
+  function subirImagen(nombre, contenidoBase64) {
+    var headers = { 'Content-Type': 'application/json' };
+    var csrf = leerCookie('csrf');
+    if (csrf) {
+      headers['x-csrf-token'] = csrf;
+    }
+
+    return global
+      .fetch('/api/admin/imagenes', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: headers,
+        body: JSON.stringify({ nombre: nombre, contenidoBase64: contenidoBase64 }),
+      })
+      .then(
+        function (res) {
+          return res
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (json) {
+              if (!res.ok) {
+                throw new ErrorGraphQL(json.error || 'No se pudo subir el archivo.', 'HTTP_' + res.status);
+              }
+              return json;
+            });
+        },
+        function () {
+          throw new ErrorGraphQL('Error de conexión con el servidor.', 'NETWORK_ERROR');
+        }
+      );
+  }
+
   global.consultar = consultar;
+  global.subirImagen = subirImagen;
   global.ErrorGraphQL = ErrorGraphQL;
 })(typeof window !== 'undefined' ? window : this);
