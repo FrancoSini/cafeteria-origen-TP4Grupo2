@@ -1,7 +1,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { crearDataLoaders } from '../../src/graphql/dataloaders';
+import { crearDataLoaders } from '../../src/graphql/loaders';
 
 type ProductoPrueba = {
   id: number;

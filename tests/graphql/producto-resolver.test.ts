@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
 import app from '../../src/app';
-import * as dataloaders from '../../src/graphql/dataloaders';
+import * as dataloaders from '../../src/graphql/loaders';
 
 describe('Query.producto - Catálogo GraphQL', () => {
   afterEach(() => {
