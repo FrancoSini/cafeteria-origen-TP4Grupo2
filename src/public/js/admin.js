@@ -61,33 +61,64 @@
   }
 
   /* ------------------------------------------------------------------ login */
+  // Operaciones de sesión (GraphQL). Constantes con nombre: los valores del
+  // usuario viajan en variables, nunca concatenados en el texto.
+  var LOGIN = `
+    mutation Login($usuario: String!, $contrasena: String!) {
+      login(usuario: $usuario, contrasena: $contrasena) {
+        id
+        usuario
+        rol
+      }
+    }
+  `;
+
+  var LOGOUT = `
+    mutation Logout {
+      logout
+    }
+  `;
+
+  var YO = `
+    query Yo {
+      yo {
+        id
+        usuario
+        rol
+      }
+    }
+  `;
+
   function iniciarSesion(evento) {
     evento.preventDefault();
     var caja = $('#login-feedback');
     caja.className = 'form-feedback';
 
-    postJSON('/auth/login', {
-      username: $('#login-usuario').value,
-      password: $('#login-password').value,
-    }).then(function (resp) {
-      if (!resp.ok) {
-        // FALLA (XSS reflejado): el mensaje del servidor (que incluye el
-        // usuario enviado) se pinta con HTML din�mico.
-        feedback(caja, 'No pudimos iniciar sesión: ' + (resp.data.error || 'error desconocido'), false);
-        return;
-      }
-      usuario = resp.data.usuario;
-      mostrarPanel();
-    });
+    consultar(LOGIN, {
+      usuario: $('#login-usuario').value,
+      contrasena: $('#login-password').value,
+    })
+      .then(function (data) {
+        usuario = data.login;
+        mostrarPanel();
+      })
+      .catch(function (error) {
+        // El mensaje se muestra con textContent dentro de feedback().
+        feedback(caja, 'No pudimos iniciar sesión: ' + error.message, false);
+      });
   }
 
   function cerrarSesion() {
-    postJSON('/auth/logout', {}).then(function () {
-      usuario = null;
-      $('#vista-login').hidden = false;
-      $('#vista-panel').hidden = true;
-      $('#admin-user').textContent = '';
-    });
+    consultar(LOGOUT)
+      .catch(function () {
+        /* aunque falle, limpiamos la vista */
+      })
+      .then(function () {
+        usuario = null;
+        $('#vista-login').hidden = false;
+        $('#vista-panel').hidden = true;
+        $('#admin-user').textContent = '';
+      });
   }
 
   function mostrarPanel() {
@@ -95,9 +126,9 @@
     $('#vista-panel').hidden = false;
 
     $('#admin-user').textContent =
-  'Sesión de ' + usuario.nombre + ' · rol: ' + usuario.rol;
+      'Sesión de ' + usuario.usuario + ' · rol: ' + usuario.rol.toLowerCase();
 
-      $('#panel-bienvenida').textContent = 'Hola, ' + usuario.nombre;
+    $('#panel-bienvenida').textContent = 'Hola, ' + usuario.usuario;
 
     cargarTodo();
   }
@@ -625,12 +656,16 @@ function tablaPedidos(filas, conAcciones) {
     $('#btn-diagnostico').addEventListener('click', verDiagnostico);
 
     // ¿Ya hay sesión?
-    api('/auth/yo').then(function (resp) {
-      if (resp.ok) {
-        usuario = resp.data.usuario;
-        mostrarPanel();
-      }
-    });
+    consultar(YO)
+      .then(function (data) {
+        if (data.yo) {
+          usuario = data.yo;
+          mostrarPanel();
+        }
+      })
+      .catch(function () {
+        /* sin sesión: queda visible el formulario de login */
+      });
   }
 
   if (document.readyState === 'loading') {
