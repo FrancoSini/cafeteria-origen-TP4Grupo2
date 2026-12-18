@@ -44,77 +44,109 @@ La introspección simplifica el desarrollo, pero conviene apagarla cuando la API
 
 ---
 
-## Vulnerabilidad 26 — Pendiente de integración grupal
+## Vulnerabilidad 26 — Alias sin límite
 
 **Responsable:** Joaquín.
 
-**Problema y riesgo:** pendiente.
+### Qué es
+GraphQL deja pedir el mismo campo muchas veces con nombres distintos (alias). Una sola petición con cientos de alias multiplica el trabajo del servidor sin que ningún límite de "cantidad de peticiones" lo note.
 
-**Corrección:** pendiente.
+### Cómo se observó
+Antes de la corrección, una consulta con 300 alias sobre `productos` se ejecutó entera y devolvió 300 listas (ver `VERIFICACION-CON-PRUEBAS.md`).
 
-**Pruebas y evidencias:** pendiente.
+### Cómo se corrigió
+`pluginLimitesConsulta` (`src/graphql/seguridad.ts`) cuenta los alias de toda la operación, incluidos los que están dentro de fragmentos, en `didResolveOperation`, es decir **antes** de ejecutar cualquier resolver. Más de `MAX_ALIAS = 10` responde `BAD_USER_INPUT`.
 
-**Reflexión:** pendiente de completar por el responsable del módulo.
+### Qué test la cubre
+`tests/graphql/seguridad-limites.test.ts`, CA-50.1 (11 alias: rechazo y el servicio del catálogo no se llama) y CA-50.2 (la cola de la barra, que usa 2 alias, sigue funcionando).
+
+### Reflexión
+El límite tiene que dejar pasar el uso real de nuestras pantallas. Por eso el test que acepta una consulta legítima es tan importante como el que la rechaza.
 
 ---
 
-## Vulnerabilidad 27 — Pendiente de integración grupal
+## Vulnerabilidad 27 — Consultas con profundidad sin límite
 
 **Responsable:** Lucía.
 
-**Problema y riesgo:** pendiente.
+### Qué es
+El esquema tiene un ciclo: `Pedido.mesa → Mesa.pedidos → Pedido.mesa → …`. Sin límite, un cliente puede anidarlo tantas veces como quiera y cada nivel multiplica las consultas a la base.
 
-**Corrección:** pendiente.
+### Cómo se observó
+El ciclo apareció al agregar el tipo `Mesa` que pide la consigna; en `dev` no había ningún límite de profundidad conectado a Apollo (las funciones existían pero nadie las llamaba).
 
-**Pruebas y evidencias:** pendiente.
+### Cómo se corrigió
+El mismo plugin mide la profundidad máxima de la operación. Los fragmentos con nombre e inline se recorren como si estuvieran escritos en el lugar, para que no sirvan para esconder niveles; un fragmento que se usa a sí mismo no se recorre dos veces. Más de `MAX_PROFUNDIDAD = 6` responde `BAD_USER_INPUT` sin tocar la base.
 
-**Reflexión:** pendiente de completar por el responsable del módulo.
+### Qué test la cubre
+`tests/graphql/seguridad-limites.test.ts`, CA-51.1 (profundidad 8), CA-51.2 (la misma profundidad escondida en fragmentos) y CA-51.3 (profundidad 6 se acepta). En los dos rechazos se verifica que `db.query` no se llamó.
+
+### Reflexión
+Contar solo los campos escritos a la vista no alcanza: los fragmentos son la forma obvia de saltearse un límite ingenuo.
 
 ---
 
-## Vulnerabilidad 28 — Pendiente de integración grupal
+## Vulnerabilidad 28 — Consultas costosas
 
 **Responsable:** Lucía.
 
-**Problema y riesgo:** pendiente.
+### Qué es
+Una consulta poco profunda y sin alias igual puede ser carísima si pide listas grandes dentro de listas grandes (100 pedidos × sus ítems × su producto…).
 
-**Corrección:** pendiente.
+### Cómo se observó
+En `dev` no había ningún cálculo de costo conectado, así que el servidor ejecutaba cualquier combinación de listas.
 
-**Pruebas y evidencias:** pendiente.
+### Cómo se corrigió
+El plugin estima el costo: cada campo suma lo que vale su multiplicador, y una lista multiplica a sus hijos por su `limit` (o por `FACTOR_LISTA_SIN_LIMIT = 10` si no lo tiene). Un `limit` mayor al máximo permitido (100) se cuenta como 100 y lo rechaza después el propio resolver con un mensaje más claro. Si el total supera `MAX_COSTO = 20000`, responde `TOO_MANY_REQUESTS`.
 
-**Reflexión:** pendiente de completar por el responsable del módulo.
+### Qué test la cubre
+`tests/graphql/seguridad-limites.test.ts`, CA-52.1 (consulta costosa rechazada sin ejecutarse) y CA-52.2 (la lista del panel de pedidos pasa).
+
+### Reflexión
+El costo es una estimación, no una medida exacta. Lo importante es que se calcule antes de ejecutar y que los números se elijan mirando las consultas reales del front.
 
 ---
 
-## Vulnerabilidad 29 — Pendiente de integración grupal
+## Vulnerabilidad 29 — Batching de operaciones
 
 **Responsable:** Joaquín.
 
-**Problema y riesgo:** pendiente.
+### Qué es
+Apollo puede aceptar un arreglo de operaciones en una sola petición HTTP. Eso permite, por ejemplo, probar cientos de contraseñas en un solo request y saltear el límite de intentos de login.
 
-**Corrección:** pendiente.
+### Cómo se observó
+En la verificación contra la base real, un arreglo de operaciones ya respondía 400: `allowBatchedHttpRequests` está en `false` (es el valor por defecto de Apollo 4, y lo dejamos escrito para que se vea).
 
-**Pruebas y evidencias:** pendiente.
+### Cómo se corrigió
+`src/graphql/middleware.ts`: `allowBatchedHttpRequests: false`. No hizo falta más código, pero ahora hay un test que lo garantiza.
 
-**Reflexión:** pendiente de completar por el responsable del módulo.
+### Qué test la cubre
+`tests/graphql/seguridad-limites.test.ts`, CA-53.1: un arreglo con dos consultas responde 400 y el servicio del catálogo no se llama.
+
+### Reflexión
+Una protección que depende de un valor por defecto se puede perder en una actualización. Escribirla explícitamente y testearla la convierte en una decisión del equipo.
 
 ---
 
-## Vulnerabilidad 30 — Pendiente de integración grupal
+## Vulnerabilidad 30 — Autorización por campo
 
 **Responsable:** Franco.
 
-### Problema y riesgo:
- Un usuario sin rol ADMIN (o sin ser el propio usuario consultado) podía acceder al campo Usuario.rol o invocar operaciones administrativas (usuarios, cambiarRol, reportePorOrigen, probarConexion), exponiendo roles internos y permitiendo escalada o alteración de privilegios.
+### Qué es
+En GraphQL un dato sensible se puede alcanzar por varios caminos. Proteger solo la query de arriba no alcanza: si un campo anidado lleva a datos de otros, ese campo también tiene que controlar quién pregunta.
 
-### Corrección implementada: 
-Se implementó exigirAdmin(contexto) en src/services/admin.service.ts para exigir sesión activa y rol ADMIN en las operaciones administrativas (además de bloquear quitar el rol al último administrador), y se agregó el resolver de campo Usuario.rol en src/graphql/resolvers.ts para permitir el acceso únicamente a administradores o al propio usuario.
+### Cómo se observó
+La versión anterior de este documento mencionaba un resolver `Usuario.rol`, pero en `dev` ese resolver no existía. Al agregar el tipo `Mesa` que pide la consigna apareció el caso real: `pedido(id) { mesa { pedidos { cliente items { … } } } }` dejaría a un cliente ver los pedidos de toda la mesa.
 
-### Pruebas y evidencias: 
-Cubierto en tests/graphql/admin.test.ts mediante casos que verifican el rechazo de consultas y mutaciones administrativas sin rol ADMIN y la restricción de acceso al campo rol.
+### Cómo se corrigió
+- `Mesa.pedidos` (`src/graphql/pedidos.resolver.ts`) exige rol de personal (BARISTA o ADMIN) **en el resolver de campo**, no solo en la query raíz.
+- Las operaciones administrativas (`usuarios`, `cambiarRol`, `reportePorOrigen`, `probarConexion`) pasan por `exigirAdmin` en `src/services/admin.service.ts`. Además, un admin no puede cambiarse su propio rol ni quitarle el rol al último admin.
 
-### Reflexión: 
-Separar la validación tanto en el servicio administrativo como en el resolver de campo evita que se filtre Usuario.rol incluso si se consulta dentro de otra query o entidad anidada.
+### Qué test la cubre
+`tests/graphql/pedidos.test.ts`, CA-44 (un anónimo que llega a `Mesa.pedidos` por `pedido → mesa` recibe `UNAUTHENTICATED` y no ve el nombre del otro cliente; la barista sí ve los dos pedidos) y `tests/graphql/admin.test.ts` (operaciones administrativas sin rol ADMIN).
+
+### Reflexión
+La autorización va en el campo que entrega el dato, porque en GraphQL no sabemos de antemano por qué camino va a llegar el cliente.
 
 ---
 
@@ -161,7 +193,7 @@ La primera corrección pasaba su test, pero el test solo miraba un camino (la va
 
 ---
 
-## Vulnerabilidad 32 — Pendiente de integración grupal
+## Vulnerabilidad 32 — Cuerpos de petición sin límite
 
 **Responsable:** Franco.
 
