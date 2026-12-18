@@ -25,7 +25,8 @@ type Producto {
   variedad: String
   tamano: String
   gramos: Float
-  precio: Float!
+  "Resultado de calcularPrecio(), en pesos."
+  precio: Int!
   descripcion: String!
 }
 
@@ -88,21 +89,28 @@ enum EstadoPedido {
 }
 
 type ItemPedido {
-  productoId: ID!
-  productoNombre: String!
+  producto: Producto!
   cantidad: Int!
-  precioUnitario: Float!
-  subtotal: Float!
+  subtotal: Int!
+}
+
+type Mesa {
+  id: ID!
+  numero: Int!
+  "Solo personal (BARISTA, MOZO, ADMIN): falla 30."
+  pedidos(estado: EstadoPedido): [Pedido!]!
 }
 
 type Pedido {
   id: ID!
-  mesa: String
+  "null = para retirar en la barra."
+  mesa: Mesa
   cliente: String
   estado: EstadoPedido!
-  total: Float!
-  creadoEn: String!
   items: [ItemPedido!]!
+  total: Int!
+  "ISO 8601."
+  creadoEn: String!
 }
 
 input ItemPedidoInput {
@@ -111,17 +119,21 @@ input ItemPedidoInput {
 }
 
 input NuevoPedidoInput {
-  mesa: String
+  "Id de la mesa. Sin mesa = para retirar en la barra."
+  mesaId: Int
   cliente: String
   items: [ItemPedidoInput!]!
 }
 
 extend type Query {
+  "Público: conocer el id alcanza para seguir el pedido."
   pedido(id: ID!): Pedido
-  pedidos(mesa: String, estado: EstadoPedido, limit: Int): [Pedido!]!
+  "BARISTA, MOZO, ADMIN. limit máximo: 100."
+  pedidos(mesaId: Int, estado: EstadoPedido, limit: Int): [Pedido!]!
 }
 
 extend type Mutation {
   crearPedido(input: NuevoPedidoInput!): Pedido!
+  "BARISTA, ADMIN."
   cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
 }

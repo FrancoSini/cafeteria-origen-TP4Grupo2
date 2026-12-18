@@ -25,11 +25,17 @@ CREATE TABLE IF NOT EXISTS productos (
     activo           BOOLEAN NOT NULL DEFAULT TRUE
 );
 
+-- Mesas del salón. Un pedido sin mesa (mesa_id NULL) es para retirar en la barra.
+CREATE TABLE IF NOT EXISTS mesas (
+    id     SERIAL PRIMARY KEY,
+    numero INTEGER NOT NULL UNIQUE CHECK (numero > 0)
+);
+
 CREATE TABLE IF NOT EXISTS pedidos (
     id        SERIAL PRIMARY KEY,
-    mesa      TEXT,
+    mesa_id   INTEGER REFERENCES mesas(id),
     cliente   TEXT,
-    estado    TEXT NOT NULL DEFAULT 'abierto',
+    estado    TEXT NOT NULL DEFAULT 'PENDIENTE',   -- PENDIENTE | EN_PREPARACION | LISTO | ENTREGADO | CANCELADO
     total     NUMERIC(12, 2) NOT NULL DEFAULT 0,
     creado_en TIMESTAMPTZ DEFAULT now()
 );
@@ -50,5 +56,6 @@ CREATE TABLE IF NOT EXISTS comentarios (
     creado_en    TIMESTAMPTZ DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS idx_pedidos_mesa ON pedidos(mesa);
+CREATE INDEX IF NOT EXISTS idx_pedidos_mesa ON pedidos(mesa_id);
+CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos(estado);
 CREATE INDEX IF NOT EXISTS idx_items_pedido ON pedido_items(pedido_id);

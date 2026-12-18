@@ -1,4 +1,5 @@
 import { GraphQLResolveInfo } from 'graphql';
+import { Pedido as PedidoFila, PedidoItem as PedidoItemFila, Mesa as MesaFila } from '../../tipos';
 import { ContextoGraphql } from '../contexto';
 export type Maybe<T> = T | null;
 export type InputMaybe<T> = Maybe<T>;
@@ -29,10 +30,8 @@ export type FiltroProductoInput = {
 export type ItemPedido = {
   __typename?: 'ItemPedido';
   cantidad: Scalars['Int']['output'];
-  precioUnitario: Scalars['Float']['output'];
-  productoId: Scalars['ID']['output'];
-  productoNombre: Scalars['String']['output'];
-  subtotal: Scalars['Float']['output'];
+  producto: Producto;
+  subtotal: Scalars['Int']['output'];
 };
 
 export type ItemPedidoInput = {
@@ -40,8 +39,22 @@ export type ItemPedidoInput = {
   productoId: Scalars['ID']['input'];
 };
 
+export type Mesa = {
+  __typename?: 'Mesa';
+  id: Scalars['ID']['output'];
+  numero: Scalars['Int']['output'];
+  /** Solo personal (BARISTA, MOZO, ADMIN): falla 30. */
+  pedidos: Array<Pedido>;
+};
+
+
+export type MesaPedidosArgs = {
+  estado?: InputMaybe<EstadoPedido>;
+};
+
 export type Mutation = {
   __typename?: 'Mutation';
+  /** BARISTA, ADMIN. */
   cambiarEstadoPedido: Pedido;
   /** ADMIN. Nadie puede cambiarse su propio rol (falla 19). */
   cambiarRol: Usuario;
@@ -91,18 +104,21 @@ export type MutationProbarConexionArgs = {
 export type NuevoPedidoInput = {
   cliente?: InputMaybe<Scalars['String']['input']>;
   items: Array<ItemPedidoInput>;
-  mesa?: InputMaybe<Scalars['String']['input']>;
+  /** Id de la mesa. Sin mesa = para retirar en la barra. */
+  mesaId?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type Pedido = {
   __typename?: 'Pedido';
   cliente?: Maybe<Scalars['String']['output']>;
+  /** ISO 8601. */
   creadoEn: Scalars['String']['output'];
   estado: EstadoPedido;
   id: Scalars['ID']['output'];
   items: Array<ItemPedido>;
-  mesa?: Maybe<Scalars['String']['output']>;
-  total: Scalars['Float']['output'];
+  /** null = para retirar en la barra. */
+  mesa?: Maybe<Mesa>;
+  total: Scalars['Int']['output'];
 };
 
 export type Producto = {
@@ -111,7 +127,8 @@ export type Producto = {
   gramos?: Maybe<Scalars['Float']['output']>;
   id: Scalars['ID']['output'];
   nombre: Scalars['String']['output'];
-  precio: Scalars['Float']['output'];
+  /** Resultado de calcularPrecio(), en pesos. */
+  precio: Scalars['Int']['output'];
   tamano?: Maybe<Scalars['String']['output']>;
   tipo: TipoProducto;
   variedad?: Maybe<Scalars['String']['output']>;
@@ -119,7 +136,9 @@ export type Producto = {
 
 export type Query = {
   __typename?: 'Query';
+  /** Público: conocer el id alcanza para seguir el pedido. */
   pedido?: Maybe<Pedido>;
+  /** BARISTA, MOZO, ADMIN. limit máximo: 100. */
   pedidos: Array<Pedido>;
   producto?: Maybe<Producto>;
   productos: Array<Producto>;
@@ -141,7 +160,7 @@ export type QueryPedidoArgs = {
 export type QueryPedidosArgs = {
   estado?: InputMaybe<EstadoPedido>;
   limit?: InputMaybe<Scalars['Int']['input']>;
-  mesa?: InputMaybe<Scalars['String']['input']>;
+  mesaId?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -279,11 +298,12 @@ export type ResolversTypes = ResolversObject<{
   Float: ResolverTypeWrapper<Scalars['Float']['output']>;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
   Int: ResolverTypeWrapper<Scalars['Int']['output']>;
-  ItemPedido: ResolverTypeWrapper<ItemPedido>;
+  ItemPedido: ResolverTypeWrapper<PedidoItemFila>;
   ItemPedidoInput: ItemPedidoInput;
+  Mesa: ResolverTypeWrapper<MesaFila>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
   NuevoPedidoInput: NuevoPedidoInput;
-  Pedido: ResolverTypeWrapper<Pedido>;
+  Pedido: ResolverTypeWrapper<PedidoFila>;
   Producto: ResolverTypeWrapper<Producto>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   ReporteOrigen: ResolverTypeWrapper<ReporteOrigen>;
@@ -301,11 +321,12 @@ export type ResolversParentTypes = ResolversObject<{
   Float: Scalars['Float']['output'];
   ID: Scalars['ID']['output'];
   Int: Scalars['Int']['output'];
-  ItemPedido: ItemPedido;
+  ItemPedido: PedidoItemFila;
   ItemPedidoInput: ItemPedidoInput;
+  Mesa: MesaFila;
   Mutation: Record<PropertyKey, never>;
   NuevoPedidoInput: NuevoPedidoInput;
-  Pedido: Pedido;
+  Pedido: PedidoFila;
   Producto: Producto;
   Query: Record<PropertyKey, never>;
   ReporteOrigen: ReporteOrigen;
@@ -316,10 +337,14 @@ export type ResolversParentTypes = ResolversObject<{
 
 export type ItemPedidoResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['ItemPedido'] = ResolversParentTypes['ItemPedido']> = ResolversObject<{
   cantidad?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  precioUnitario?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  productoId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  productoNombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  subtotal?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  producto?: Resolver<ResolversTypes['Producto'], ParentType, ContextType>;
+  subtotal?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type MesaResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['Mesa'] = ResolversParentTypes['Mesa']> = ResolversObject<{
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  numero?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  pedidos?: Resolver<Array<ResolversTypes['Pedido']>, ParentType, ContextType, Partial<MesaPedidosArgs>>;
 }>;
 
 export type MutationResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = ResolversObject<{
@@ -338,8 +363,8 @@ export type PedidoResolvers<ContextType = ContextoGraphql, ParentType extends Re
   estado?: Resolver<ResolversTypes['EstadoPedido'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['ItemPedido']>, ParentType, ContextType>;
-  mesa?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  total?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  mesa?: Resolver<Maybe<ResolversTypes['Mesa']>, ParentType, ContextType>;
+  total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type ProductoResolvers<ContextType = ContextoGraphql, ParentType extends ResolversParentTypes['Producto'] = ResolversParentTypes['Producto']> = ResolversObject<{
@@ -347,7 +372,7 @@ export type ProductoResolvers<ContextType = ContextoGraphql, ParentType extends 
   gramos?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   nombre?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  precio?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  precio?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   tamano?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   tipo?: Resolver<ResolversTypes['TipoProducto'], ParentType, ContextType>;
   variedad?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -386,6 +411,7 @@ export type UsuarioResolvers<ContextType = ContextoGraphql, ParentType extends R
 
 export type Resolvers<ContextType = ContextoGraphql> = ResolversObject<{
   ItemPedido?: ItemPedidoResolvers<ContextType>;
+  Mesa?: MesaResolvers<ContextType>;
   Mutation?: MutationResolvers<ContextType>;
   Pedido?: PedidoResolvers<ContextType>;
   Producto?: ProductoResolvers<ContextType>;

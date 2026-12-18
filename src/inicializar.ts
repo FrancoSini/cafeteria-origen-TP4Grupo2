@@ -70,6 +70,13 @@ export async function inicializarBase(): Promise<void> {
     );
   }
 
+  // --- Mesas del salón (1 a 12) ---------------------------------------------
+  await db.query(
+    `INSERT INTO mesas (numero)
+     SELECT generate_series(1, 12)
+     ON CONFLICT (numero) DO NOTHING`
+  );
+
   // --- Catálogo -------------------------------------------------------------
   for (const producto of CATALOGO) {
     await db.query(

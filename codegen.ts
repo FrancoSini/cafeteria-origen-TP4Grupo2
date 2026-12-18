@@ -10,6 +10,12 @@ const config: CodegenConfig = {
         contextType: '../contexto#ContextoGraphql',
         useIndexSignature: true,
         enumsAsTypes: true,
+        // Los resolvers de campo reciben la fila de la base como "parent".
+        mappers: {
+          Pedido: '../../tipos#Pedido as PedidoFila',
+          ItemPedido: '../../tipos#PedidoItem as PedidoItemFila',
+          Mesa: '../../tipos#Mesa as MesaFila',
+        },
       },
     },
   },
