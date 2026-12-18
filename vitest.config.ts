@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['tests/graphql/**/*.test.ts'],
+    include: ['tests/graphql/**/*.test.ts', 'tests/seguridad/**/*.test.ts'],
     environment: 'node',
     globals: false,
     clearMocks: true,
