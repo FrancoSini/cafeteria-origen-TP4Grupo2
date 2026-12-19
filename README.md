@@ -16,7 +16,7 @@ del TP4 se conservan, y se agregan las defensas propias de GraphQL (fallas 25 a 
 | [`openspec/changes/`](openspec/changes/) | Especificaciones (SDD) |
 | [`docs/sesiones/`](docs/sesiones/) | Sesiones exportadas del agente |
 
-**Video:** _(pendiente: link al video de 3 a 5 minutos)_
+**Video:** https://drive.google.com/drive/folders/1ibJtHg0B2C2wBDycHwdVlGHU9hwKhUlx?usp=sharing
 
 ---
 

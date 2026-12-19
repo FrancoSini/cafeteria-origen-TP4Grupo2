@@ -340,7 +340,7 @@ Se eliminó `limite-compartido.test.ts` (Entrada 3): sin login REST no hay lími
 - [X] Exportar tres sesiones reales del agente: especificación, implementación con TDD y seguridad.
 - [X] Revisar los commits que corresponda para comprobar los trailers `Co-Authored-By`.
 - [X] Verificar la aprobación grupal de las especificaciones.
-- [ ] Incorporar al README el enlace del video grupal.
+- [x] Incorporar al README el enlace del video grupal.
 - [X] Ejecutar las pruebas finales después de la integración.
 
 ## Conclusión
