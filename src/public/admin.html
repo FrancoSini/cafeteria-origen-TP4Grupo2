@@ -100,9 +100,9 @@
               <div class="grid-2">
                 <label class="field"><span>Tipo</span>
                   <select id="p-tipo">
-                    <option value="espresso">Espresso</option>
-                    <option value="filtrado">Filtrado</option>
-                    <option value="pasteleria">Pastelería</option>
+                    <option value="ESPRESSO">Espresso</option>
+                    <option value="FILTRADO">Filtrado</option>
+                    <option value="PASTELERIA">Pastelería</option>
                   </select>
                 </label>
                 <label class="field"><span>Origen</span>
@@ -152,10 +152,14 @@
           <h3>Ventas por origen</h3>
           <div class="inline-form">
             <label class="field">
-              <span>Origen</span>
-              <input type="text" id="reporte-variedad" placeholder="Brasil">
+              <span>Desde</span>
+              <input type="date" id="reporte-desde">
             </label>
-            <button class="btn btn-primary" id="btn-reporte-variedad">Consultar</button>
+            <label class="field">
+              <span>Hasta</span>
+              <input type="date" id="reporte-hasta">
+            </label>
+            <button class="btn btn-primary" id="btn-reporte">Consultar</button>
           </div>
           <div class="table-wrap"><table id="tabla-ventas"></table></div>
           <p class="form-feedback" id="reporte-feedback"></p>
@@ -171,7 +175,8 @@
         <div class="card">
           <h3>Cambiar mi contraseña</h3>
           <form id="form-password" novalidate>
-            <label class="field"><span>Nueva contraseña</span><input type="password" id="nueva-password" required></label>
+            <label class="field"><span>Contraseña actual</span><input type="password" id="actual-password" required autocomplete="current-password"></label>
+            <label class="field"><span>Nueva contraseña (8 caracteres o más)</span><input type="password" id="nueva-password" required></label>
             <button type="submit" class="btn btn-primary">Actualizar contraseña</button>
             <p class="form-feedback" id="password-feedback"></p>
           </form>
@@ -187,18 +192,11 @@
               cuando el proveedor cambia de servidor.</p>
             <form id="form-conexion" novalidate>
               <label class="field"><span>Servidor del proveedor</span>
-                <input type="text" id="conexion-host" placeholder="proveedor.origen.com">
+                <input type="text" id="conexion-host" placeholder="db">
               </label>
               <button type="submit" class="btn btn-primary">Probar conexión</button>
             </form>
             <pre class="output" id="salida-conexion"></pre>
-          </div>
-
-          <div class="card">
-            <h3>Diagnóstico del servidor</h3>
-            <p class="muted small">Muestra el estado interno del servidor.</p>
-            <button class="btn btn-ghost" id="btn-diagnostico">Ver diagnóstico</button>
-            <pre class="output" id="salida-diagnostico"></pre>
           </div>
         </div>
       </div>
@@ -207,6 +205,7 @@
   </div>
 </main>
 
+<script src="/js/graphql.js"></script>
 <script src="/js/admin.js"></script>
 </body>
 </html>

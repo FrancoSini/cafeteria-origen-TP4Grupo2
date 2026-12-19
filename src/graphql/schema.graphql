@@ -1,0 +1,176 @@
+
+enum Rol {
+  ADMIN
+  BARISTA
+  MOZO
+  CLIENTE
+}
+
+enum TipoProducto {
+  ESPRESSO
+  FILTRADO
+  PASTELERIA
+}
+
+type Usuario {
+  id: ID!
+  usuario: String!
+  rol: Rol!
+}
+
+"Origen del café: nombre y notas de cata."
+type Variedad {
+  nombre: String!
+  descripcion: String!
+}
+
+type Producto {
+  id: ID!
+  nombre: String!
+  tipo: TipoProducto!
+  "Nombre del origen (lo usan el formulario del panel y el filtro)."
+  variedad: String
+  "Origen con su descripción. null para pastelería."
+  origen: Variedad
+  tamano: String
+  gramos: Float
+  "Precio fijo del producto, en pesos (lo usa el formulario del panel)."
+  precioBase: Int!
+  "Pesos por gramo de café."
+  precioPorGramo: Int!
+  "Resultado de calcularPrecio(), en pesos."
+  precio: Int!
+  descripcion: String!
+}
+
+input FiltroProductoInput {
+  tipo: TipoProducto
+  origen: String
+  texto: String
+  precioMaximo: Float
+}
+
+type Query {
+  yo: Usuario
+  productos(filtro: FiltroProductoInput): [Producto!]!
+  producto(id: ID!): Producto
+}
+
+type Mutation {
+  login(usuario: String!, contrasena: String!): Usuario!
+  logout: Boolean!
+}
+
+type Resena {
+  id: ID!
+  autor: String!
+  texto: String!
+  puntaje: Int!
+  creadaEn: String!
+}
+
+type ReporteOrigen {
+  origen: String!
+  unidades: Int!
+  facturado: Int!
+}
+
+extend type Query {
+  "Público. limit máximo: 100 (falla 28)."
+  resenas(limit: Int): [Resena!]!
+  "ADMIN."
+  usuarios: [Usuario!]!
+  "ADMIN. Fechas en ISO 8601 (por ejemplo 2026-12-01)."
+  reportePorOrigen(desde: String, hasta: String): [ReporteOrigen!]!
+}
+
+extend type Mutation {
+  "Usuario logueado."
+  crearResena(texto: String!, puntaje: Int!): Resena!
+  "ADMIN. Nadie puede cambiarse su propio rol (falla 19)."
+  cambiarRol(usuarioId: ID!, rol: Rol!): Usuario!
+  "ADMIN. El host se valida contra una lista blanca (falla 20)."
+  probarConexion(host: String!): Boolean!
+}
+
+enum EstadoPedido {
+  PENDIENTE
+  EN_PREPARACION
+  LISTO
+  ENTREGADO
+  CANCELADO
+}
+
+type ItemPedido {
+  producto: Producto!
+  cantidad: Int!
+  subtotal: Int!
+}
+
+type Mesa {
+  id: ID!
+  numero: Int!
+  "Solo personal (BARISTA, MOZO, ADMIN): falla 30."
+  pedidos(estado: EstadoPedido): [Pedido!]!
+}
+
+type Pedido {
+  id: ID!
+  "null = para retirar en la barra."
+  mesa: Mesa
+  cliente: String
+  estado: EstadoPedido!
+  items: [ItemPedido!]!
+  total: Int!
+  "ISO 8601."
+  creadoEn: String!
+}
+
+input ItemPedidoInput {
+  productoId: ID!
+  cantidad: Int!
+}
+
+input NuevoPedidoInput {
+  "Id de la mesa. Sin mesa = para retirar en la barra."
+  mesaId: Int
+  cliente: String
+  items: [ItemPedidoInput!]!
+}
+
+extend type Query {
+  "Público: conocer el id alcanza para seguir el pedido."
+  pedido(id: ID!): Pedido
+  "BARISTA, MOZO, ADMIN. limit máximo: 100."
+  pedidos(mesaId: Int, estado: EstadoPedido, limit: Int): [Pedido!]!
+}
+
+extend type Mutation {
+  crearPedido(input: NuevoPedidoInput!): Pedido!
+  "BARISTA, ADMIN."
+  cambiarEstadoPedido(id: ID!, estado: EstadoPedido!): Pedido!
+}
+
+"Datos del formulario de productos del panel."
+input ProductoInput {
+  nombre: String!
+  tipo: TipoProducto!
+  "Brasil, Colombia o Etiopía. null para pastelería."
+  variedad: String
+  tamano: String
+  gramos: Int
+  precioBase: Int!
+  precioPorGramo: Int!
+  descripcion: String
+}
+
+extend type Mutation {
+  "ADMIN."
+  crearProducto(input: ProductoInput!): Producto!
+  "ADMIN."
+  editarProducto(id: ID!, input: ProductoInput!): Producto!
+  "ADMIN. Lo da de baja: deja de aparecer en el menú."
+  eliminarProducto(id: ID!): Boolean!
+  "Usuario logueado. Pide la contraseña actual; la nueva, de 8 caracteres o más."
+  cambiarContrasena(actual: String!, nueva: String!): Boolean!
+}

@@ -1,0 +1,41 @@
+
+schema: spec-driven
+
+context: |
+  Proyecto: Cafetería Origen - TP Final de Programación IV, UTN FRBB.
+  Migración de API REST a GraphQL.
+
+  Requisitos obligatorios:
+  - Conservar las 24 correcciones de seguridad del TP4.
+  - Reutilizar services/ y las reglas de negocio existentes.
+  - Apollo Server 4, GraphQL 16 y TypeScript strict sin any.
+  - Generar tipos desde SDL con GraphQL Code Generator.
+  - Utilizar DataLoader para prevenir N+1.
+  - Aplicar SDD antes de TDD.
+  - Trabajar localmente, sin git push.
+  - Documentar todo en español.
+  - No modificar tests solamente para conseguir que pasen.
+  - Registrar la evidencia del uso del agente de IA.
+
+rules:
+  proposal:
+    - Describir el problema, alcance y exclusiones.
+    - Identificar dependencias con los módulos del equipo.
+
+  specs:
+    - Numerar criterios de aceptación CA-1, CA-2, etc.
+    - Usar escenarios Dado / Cuando / Entonces.
+    - Incluir casos exitosos, errores y permisos.
+    - Documentar el SDL involucrado.
+
+  design:
+    - Describir integración con Express, resolvers y servicios.
+    - Documentar contexto, sesiones, DataLoader y Zod.
+    - Identificar riesgos de seguridad y mitigaciones.
+
+  tasks:
+    - Dividir el trabajo en tareas pequeñas y verificables.
+    - Asociar cada tarea con criterios de aceptación.
+    - Exigir test rojo antes de implementar.
+    - Separar commits de especificación, rojo y verde.
+    - Ejecutar pruebas de regresión y typecheck.

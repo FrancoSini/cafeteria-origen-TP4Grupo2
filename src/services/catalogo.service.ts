@@ -8,6 +8,7 @@ export interface FiltrosCatalogo {
   tipo?: string;
   variedad?: string;
   q?: string;
+  precioMaximo?: number;
 }
 
 /** Datos que manda el panel de administración al crear o editar. */
@@ -31,7 +32,7 @@ export async function listar(
   filtros: FiltrosCatalogo = {}
 ): Promise<ProductoConPrecio[]> {
 
-  const { tipo, variedad, q } = filtros;
+  const { tipo, variedad, q, precioMaximo } = filtros;
 
   let sql = 'SELECT * FROM productos WHERE activo = true';
 
@@ -61,10 +62,17 @@ export async function listar(
 
   const { rows } = await db.query<Producto>(sql, valores);
 
-  return rows.map((p) => ({
+  const productos = rows.map((p) => ({
     ...p,
     precio: calcularPrecio(p)
   }));
+
+  // Filtra por el precio final calculado del producto.
+  if (precioMaximo !== undefined) {
+    return productos.filter((p) => p.precio <= precioMaximo);
+  }
+
+  return productos;
 }
 
 /** Obtiene un producto por id. */

@@ -173,11 +173,11 @@
           <div class="grid-2">
             <label class="field">
               <span>Mesa</span>
-              <input type="text" id="pedido-mesa" name="mesa" required minlength="1" maxlength="10" placeholder="Ej: 4">
+              <input type="number" id="pedido-mesa" name="mesa" min="1" max="99" step="1" placeholder="Vacío = retiro en la barra">
             </label>
             <label class="field">
               <span>Tu nombre</span>
-              <input type="text" id="pedido-cliente" name="cliente" required minlength="2" maxlength="40" placeholder="Ej: Ana">
+              <input type="text" id="pedido-cliente" name="cliente" maxlength="40" placeholder="Ej: Ana">
             </label>
           </div>
           <button type="submit" class="btn btn-primary btn-block">Enviar pedido a la barra</button>
@@ -212,10 +212,7 @@
       <div class="reviews-layout">
         <form class="card form-card" id="form-resena">
           <h3>Dejá tu reseña</h3>
-          <label class="field">
-            <span>Tu nombre</span>
-            <input type="text" id="resena-autor" name="autor" required minlength="2" maxlength="40" placeholder="¿Cómo te llamás?">
-          </label>
+          <p class="muted small">Para publicar tenés que <a href="/admin.html">iniciar sesión</a>: la reseña sale con tu usuario.</p>
           <label class="field">
             <span>Puntuación</span>
             <select id="resena-calificacion" name="calificacion" required>
@@ -256,6 +253,7 @@
   </div>
 </footer>
 
+<script src="/js/graphql.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

@@ -1,190 +1,134 @@
+/**
+ * Servicio de pedidos: reglas de negocio y acceso a la base.
+ *
+ * Los resolvers de GraphQL validan la entrada (Zod) y controlan el rol;
+ * este servicio calcula los precios con el dominio (calcularPrecio) y
+ * ejecuta SIEMPRE consultas parametrizadas.
+ */
 import * as db from '../db';
 import { calcularPrecio } from '../catalogo';
+import type { Mesa, Pedido, PedidoItem, Producto } from '../tipos';
 
-import type { ErrorHttp, Pedido, PedidoConItems, PedidoItem, Producto } from '../tipos';
+export type EstadoPedido = 'PENDIENTE' | 'EN_PREPARACION' | 'LISTO' | 'ENTREGADO' | 'CANCELADO';
 
+/** Error de regla de negocio: el resolver lo convierte en BAD_USER_INPUT. */
+export class ErrorPedido extends Error {}
 
-
-
-// Crea errores de validación que la API responde con estado 400.
-function errorValidacion(mensaje: string): ErrorHttp {
-  const error = new Error(mensaje) as ErrorHttp;
-  error.status = 400;
-  return error;
-}
-
-
-/** Un renglón del pedido, tal como llega en el cuerpo de la petición. */
-export interface ItemPedido {
-  productoId: number;
-  cantidad: number;
-}
-
-/** Pedido nuevo, tal como llega en el cuerpo de la petición. */
 export interface NuevoPedido {
-  mesa: string;
-  cliente: string;
-  items: ItemPedido[];
+  mesaId: number | null;
+  cliente: string | null;
+  items: { productoId: number; cantidad: number }[];
 }
 
-/** Id tal como llega en la URL (texto) o ya convertido. */
-type Id = number | string;
+export interface FiltroPedidos {
+  mesaId?: number | null;
+  estado?: EstadoPedido | null;
+  limit: number;
+}
 
-/**
- * Servicio de pedidos.
- *
- * -----------------------------------------------------------------------------
- * FALLA — Validación de entrada débil o insuficiente (OWASP A04:2021)
- * -----------------------------------------------------------------------------
- * No se valida nada de lo que llega en el cuerpo de la petición:
- *  - `cantidad` puede ser negativa (el total del pedido queda negativo),
- *    cero, un número decimal o un texto.
- *  - No hay un máximo de items ni de cantidad (DoS / facturas absurdas).
- *  - `mesa` y `cliente` no se validan ni se acotan en longitud.
- *  - Si el productoId no existe, la excepción sube y se filtra el stack.
- *
- * La corrección es validar TIPO (entero), RANGO (1..N), LONGITUD y FORMATO
- * de cada campo en el servidor, usando listas blancas.
- * -----------------------------------------------------------------------------
- */
+const TRANSICIONES: Record<EstadoPedido, readonly EstadoPedido[]> = {
+  PENDIENTE: ['EN_PREPARACION', 'CANCELADO'],
+  EN_PREPARACION: ['LISTO'],
+  LISTO: ['ENTREGADO'],
+  ENTREGADO: [],
+  CANCELADO: [],
+};
 
-/**
- * Crea un pedido a partir de una lista de items { productoId, cantidad }.
- * Total = suma de calcularPrecio(producto) x cantidad
- */
-  export async function crear({ mesa, cliente, items }: NuevoPedido): Promise<PedidoConItems | null> {
-  // Se valida que la mesa sea un texto válido y no supere los 20 caracteres.
-  if (
-    typeof mesa !== 'string' ||
-    mesa.trim().length === 0 ||
-    mesa.length > 20
-  ) {
-    throw errorValidacion('La mesa debe ser un texto válido de hasta 20 caracteres.');
-  }
+export function esTransicionValida(actual: EstadoPedido, nuevo: EstadoPedido): boolean {
+  return TRANSICIONES[actual].includes(nuevo);
+}
 
-  // Se valida que el cliente sea un texto válido y no supere los 100 caracteres.
-  if (
-    typeof cliente !== 'string' ||
-    cliente.trim().length === 0 ||
-    cliente.length > 100
-  ) {
-    throw errorValidacion('El cliente debe ser un texto válido de hasta 100 caracteres.');
-  }
-
-  // Se valida que items exista, sea un array y contenga entre 1 y 20 productos.
-  if (!Array.isArray(items) || items.length === 0 || items.length > 20) {
-    throw errorValidacion('El pedido debe contener entre 1 y 20 productos.');
-  }
-
-  const filas: { productoId: number; cantidad: number; precioUnitario: number }[] = [];
-
-  for (const item of items) {
-    // Se valida que el productoId sea un entero positivo y la cantidad
-    // un entero entre 1 y 100.
-    if (
-      !item ||
-      !Number.isInteger(item.productoId) ||
-      item.productoId <= 0 ||
-      !Number.isInteger(item.cantidad) ||
-      item.cantidad < 1 ||
-      item.cantidad > 100
-    ) {
-      throw errorValidacion('El producto y la cantidad del pedido no son válidos.');
+/** Crea el pedido en estado PENDIENTE. Total = Σ calcularPrecio(producto) × cantidad. */
+export async function crear({ mesaId, cliente, items }: NuevoPedido): Promise<Pedido> {
+  if (mesaId !== null) {
+    const { rows } = await db.query<Mesa>('SELECT id FROM mesas WHERE id = $1', [mesaId]);
+    if (rows.length === 0) {
+      throw new ErrorPedido('La mesa indicada no existe.');
     }
-
-    // Si el producto no existe, se rechaza el pedido antes de calcular el precio.
-    const producto = await buscarProducto(item.productoId);
-
-    if (!producto) {
-      throw errorValidacion('El producto solicitado no existe.');
-    }
-
-    const precioUnitario = calcularPrecio(producto);
-
-    filas.push({
-      productoId: producto.id,
-      cantidad: item.cantidad,
-      precioUnitario,
-    });
   }
 
-  const total = filas.reduce(
-    (acc, f) => acc + f.precioUnitario * f.cantidad,
-    0
+  const ids = [...new Set(items.map((i) => i.productoId))];
+  const { rows: productos } = await db.query<Producto>(
+    'SELECT * FROM productos WHERE id = ANY($1::int[]) AND activo',
+    [ids]
   );
+  const porId = new Map(productos.map((p) => [p.id, p]));
+
+  const filas = items.map((item) => {
+    const producto = porId.get(item.productoId);
+    if (!producto) {
+      throw new ErrorPedido('Uno de los productos del pedido no existe.');
+    }
+    return { ...item, precioUnitario: calcularPrecio(producto) };
+  });
+
+  const total = filas.reduce((acc, f) => acc + f.precioUnitario * f.cantidad, 0);
 
   const { rows } = await db.query<Pedido>(
-    `INSERT INTO pedidos (mesa, cliente, estado, total)
-     VALUES ($1, $2, 'abierto', $3)
+    `INSERT INTO pedidos (mesa_id, cliente, estado, total)
+     VALUES ($1, $2, 'PENDIENTE', $3)
      RETURNING *`,
-    [mesa.trim(), cliente.trim(), total]
+    [mesaId, cliente, total]
   );
-
   const pedido = rows[0];
 
-  for (const fila of filas) {
+  for (const f of filas) {
     await db.query(
       `INSERT INTO pedido_items (pedido_id, producto_id, cantidad, precio_unitario)
        VALUES ($1, $2, $3, $4)`,
-      [pedido.id, fila.productoId, fila.cantidad, fila.precioUnitario]
+      [pedido.id, f.productoId, f.cantidad, f.precioUnitario]
     );
   }
 
-  return obtenerConItems(pedido.id);
+  return pedido;
 }
 
-
-/** Busca un producto por id (helper interno). */
-async function buscarProducto(productoId: number): Promise<Producto> {
-  const { rows } = await db.query<Producto>('SELECT * FROM productos WHERE id = $1', [productoId]);
-  return rows[0];
+export async function obtener(id: number): Promise<Pedido | null> {
+  const { rows } = await db.query<Pedido>('SELECT * FROM pedidos WHERE id = $1', [id]);
+  return rows[0] ?? null;
 }
 
-/** Lista pedidos (con filtro opcional por mesa). */
-
-export async function listar(mesa?: string): Promise<Pedido[]> {
-
-  let sql = 'SELECT * FROM pedidos';
-  const valores: string[] = [];
-
-  if (mesa) {
-    sql += ' WHERE mesa = $1';
-    valores.push(mesa);
-  }
-
-  sql += ' ORDER BY id DESC';
-
-  const { rows } = await db.query<Pedido>(sql, valores);
-
+/** Lista pedidos filtrando en SQL (no en memoria). */
+export async function listar({ mesaId, estado, limit }: FiltroPedidos): Promise<Pedido[]> {
+  const { rows } = await db.query<Pedido>(
+    `SELECT *
+       FROM pedidos
+      WHERE ($1::int IS NULL OR mesa_id = $1)
+        AND ($2::text IS NULL OR estado = $2)
+      ORDER BY id DESC
+      LIMIT $3`,
+    [mesaId ?? null, estado ?? null, limit]
+  );
   return rows;
 }
 
-
-/** Devuelve un pedido con sus items. */
-export async function obtenerConItems(id: Id): Promise<PedidoConItems | null> {
-  const { rows: pedidos } = await db.query<Pedido>(
-    'SELECT * FROM pedidos WHERE id = $1',
-    [id]
-  );
-  const pedido = pedidos[0];
-  if (!pedido) return null;
-
-  const { rows: items } = await db.query<PedidoItem>(
-    `SELECT pi.*, pr.nombre AS producto_nombre
-       FROM pedido_items pi
-       JOIN productos pr ON pr.id = pi.producto_id
-      WHERE pi.pedido_id = $1`,
-    [id]
-  );
-
-  return { ...pedido, items };
-}
-
-/** Cambia el estado de un pedido. */
-export async function cambiarEstado(id: Id, estado: string): Promise<Pedido | null> {
+export async function cambiarEstado(id: number, estado: EstadoPedido): Promise<Pedido | null> {
   const { rows } = await db.query<Pedido>(
     'UPDATE pedidos SET estado = $1 WHERE id = $2 RETURNING *',
     [estado, id]
   );
-  return rows[0] || null;
+  return rows[0] ?? null;
+}
+
+/* ---------- Consultas agrupadas para DataLoader (una consulta por lote) --- */
+
+export async function itemsDePedidos(pedidoIds: readonly number[]): Promise<PedidoItem[]> {
+  const { rows } = await db.query<PedidoItem>(
+    'SELECT * FROM pedido_items WHERE pedido_id = ANY($1::int[]) ORDER BY id',
+    [[...pedidoIds]]
+  );
+  return rows;
+}
+
+export async function mesasPorIds(ids: readonly number[]): Promise<Mesa[]> {
+  const { rows } = await db.query<Mesa>('SELECT * FROM mesas WHERE id = ANY($1::int[])', [[...ids]]);
+  return rows;
+}
+
+export async function pedidosDeMesas(mesaIds: readonly number[]): Promise<Pedido[]> {
+  const { rows } = await db.query<Pedido>(
+    'SELECT * FROM pedidos WHERE mesa_id = ANY($1::int[]) ORDER BY id DESC',
+    [[...mesaIds]]
+  );
+  return rows;
 }

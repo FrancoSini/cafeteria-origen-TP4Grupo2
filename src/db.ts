@@ -27,5 +27,23 @@ export async function query<T extends QueryResultRow = any>(
   text: string,
   params: unknown[] = []
 ): Promise<QueryResult<T>> {
+  if (ejecutorDeTest) {
+    return ejecutorDeTest(text, params) as Promise<QueryResult<T>>;
+  }
   return pool.query<T>(text, params);
+}
+
+type Ejecutor = (text: string, params: unknown[]) => Promise<QueryResult<QueryResultRow>>;
+let ejecutorDeTest: Ejecutor | null = null;
+
+/**
+ * Solo para el servidor E2E (scripts/servidor-e2e.ts): manda las consultas a
+ * una base PGlite en memoria. Fuera de NODE_ENV=test lanza un error, para que
+ * nunca se pueda desviar la base de producción.
+ */
+export function usarEjecutorDeTest(ejecutor: Ejecutor): void {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error('usarEjecutorDeTest solo se puede usar con NODE_ENV=test.');
+  }
+  ejecutorDeTest = ejecutor;
 }

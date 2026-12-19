@@ -108,7 +108,18 @@ export function verificarCsrf(req: Request, res: Response, next: (err?: unknown)
     tokenCookie !== sesion.csrfToken ||
     tokenEnviado !== sesion.csrfToken
   ) {
-    res.status(403).json({ error: 'Token CSRF inválido o ausente.' });
+    const mensaje = 'Token CSRF inválido o ausente.';
+
+    // En /graphql respondemos con el formato de errores de GraphQL,
+    // así el cliente lo maneja igual que cualquier otro error.
+    if (req.originalUrl.startsWith('/graphql')) {
+      res.status(403).json({
+        errors: [{ message: mensaje, extensions: { code: 'FORBIDDEN' } }],
+      });
+      return;
+    }
+
+    res.status(403).json({ error: mensaje });
     return;
   }
 

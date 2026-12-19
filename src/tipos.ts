@@ -66,25 +66,26 @@ export interface Sesion {
 /** Fila de la tabla `pedidos`. */
 export interface Pedido {
   id: number;
-  mesa: string | null;
+  mesa_id: number | null;
   cliente: string | null;
   estado: string;
   total: Numerico;
   creado_en: Date;
 }
 
-/** Fila de `pedido_items` con el nombre del producto. */
+/** Fila de la tabla `pedido_items`. */
 export interface PedidoItem {
   id: number;
   pedido_id: number;
   producto_id: number;
   cantidad: number;
   precio_unitario: Numerico;
-  producto_nombre: string;
 }
 
-export interface PedidoConItems extends Pedido {
-  items: PedidoItem[];
+/** Fila de la tabla `mesas`. */
+export interface Mesa {
+  id: number;
+  numero: number;
 }
 
 /** Fila de la tabla `comentarios`. */

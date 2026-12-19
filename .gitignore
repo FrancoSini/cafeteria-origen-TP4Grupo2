@@ -5,3 +5,5 @@ uploads/*
 !uploads/.gitkeep
 .DS_Store
 *.zip
+.vscode/
+test-results/
