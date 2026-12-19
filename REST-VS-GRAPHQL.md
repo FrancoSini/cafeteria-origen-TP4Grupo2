@@ -42,8 +42,8 @@ la consulta cada 10 segundos: contar solo la primera carga.
 
 | Pantalla | Peticiones esperadas (según el código) | Peticiones medidas | KB transferidos |
 |---|---|---|---|
-| TP4: pedidos con ítems (`/api/pedidos` + `/api/pedidos/:id`) | 1 + 10 = 11 | 10.3/55.8 kb transferred | 8.0/52.4 kb resources |
-| TP Final: `barra.html` (`query ColaBarra`) | 1 | 3.3/39.2 kb transferred | 2.3/25.3 kb resources |
+| TP4: pedidos con ítems (`/api/pedidos` + `/api/pedidos/:id`) | 1 + 10 = 11 | N | 10.3 kB (55.8 kB de recursos) |
+| TP Final: `barra.html` (`query ColaBarra`) | 1 | N | 3.3 kB (39.2 kB de recursos) |
 
 > Para medir el TP4: `git checkout 5fe00c5`, `docker compose down -v && docker compose up -d --build`,
 > crear 10 pedidos y abrir el panel. Después volver a la rama actual.
